@@ -83,7 +83,6 @@ namespace Gen2
         static constexpr int LATENCY = 13; ///< frames from the accepting poll to the ID write
         static constexpr int AIM = 2; ///< aim the NEW GAME press at poll - AIM (accepted: poll-3..poll)
         static constexpr int NARROW = 40; ///< windows shorter than this many frames are "narrow"
-        static constexpr int TIMER_LEAD = 12; ///< PokeTimerPlus beeps this many frames before a press, as in the Celebi window
 
         /// Parses a tid_tables.bin image (copied). False and a message when it is not a valid file.
         bool load(const std::uint8_t *data, std::size_t size, std::string *error = nullptr);
@@ -112,14 +111,6 @@ namespace Gen2
          */
         std::vector<TidMatch> find(const std::string &lang, std::uint16_t tid, std::uint32_t plannedFirst, std::uint32_t plannedNewGame,
                                    std::uint32_t maxFirstOffset) const;
-
-        /// Frame the first press is aimed at: window centre or exact frame; -1 for S0 (A held from the Reset)
-        static int firstAim(const TidSetting &s);
-        /**
-         * PokeTimerPlus phases of a plan (frames, timer started on the Reset confirm, beeps TIMER_LEAD frames before each
-         * press): {first press beep, NEW GAME beep - first press beep}; S0: {NEW GAME beep}.
-         */
-        static std::vector<int> phases(const TidSetting &s, std::uint32_t poll);
 
         /// Seconds from the first emulated frame to frame f
         static double seconds(double f)

@@ -231,22 +231,6 @@ namespace Gen2
         return out;
     }
 
-    int TidTables::firstAim(const TidSetting &s)
-    {
-        return s.kind == 0 ? -1 : (s.first + s.last) / 2;
-    }
-
-    std::vector<int> TidTables::phases(const TidSetting &s, std::uint32_t poll)
-    {
-        int newGame = static_cast<int>(aimFrame(poll));
-        int first = firstAim(s);
-        if (first < 0)
-        {
-            return { newGame - TIMER_LEAD };
-        }
-        return { first - TIMER_LEAD, newGame - first };
-    }
-
     std::vector<TidMatch> TidTables::find(const std::string &lang, std::uint16_t tid, std::uint32_t plannedFirst,
                                           std::uint32_t plannedNewGame, std::uint32_t maxFirstOffset) const
     {

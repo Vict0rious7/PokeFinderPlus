@@ -37,7 +37,6 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QStandardItemModel>
-#include <QTabWidget>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -80,17 +79,6 @@ namespace
     QString tidText(std::uint16_t tid)
     {
         return QString("%1").arg(tid, 5, 10, QChar('0'));
-    }
-
-    /// PokeTimerPlus phases, as typed in the timer: "533 / 242"
-    QString phasesText(const TidSetting &s, std::uint32_t poll)
-    {
-        QStringList out;
-        for (int p : TidTables::phases(s, poll))
-        {
-            out << QString::number(p);
-        }
-        return out.join(" / ");
     }
 
     QStandardItem *item(const QString &text, const QVariant &sort)
@@ -152,15 +140,9 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     top->addStretch();
     layout->addLayout(top);
 
-    auto *body = new QHBoxLayout;
-    layout->addLayout(body, 1);
-    auto *tabs = new QTabWidget;
-    tabs->setObjectName("tabWidgetIDs2");
-    body->addWidget(tabs, 3);
-
     // ======== Searcher ========
-    auto *searcherPage = new QWidget;
-    auto *searcherLayout = new QGridLayout(searcherPage);
+    auto *searcher = new QGroupBox(tr("Searcher"));
+    auto *searcherLayout = new QGridLayout(searcher);
     auto *searcherInfo = new QGroupBox(tr("RNG Info"));
     auto *searcherInfoLayout = new QGridLayout(searcherInfo);
     maxTime = new QSpinBox;
@@ -177,6 +159,9 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
         type[i]->setChecked(true);
         searcherInfoLayout->addWidget(type[i], 1 + i / 2, i % 2);
     }
+    search = new QPushButton(tr("Search"));
+    search->setObjectName("pushButtonSearch");
+    searcherInfoLayout->addWidget(search, 3, 0, 1, 2);
     auto *searcherFilters = new QGroupBox(tr("Filters"));
     auto *searcherFiltersLayout = new QGridLayout(searcherFilters);
     searchTids = new QLineEdit;
@@ -184,66 +169,13 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     searcherFiltersLayout->addWidget(new QLabel(tr("TID")), 0, 0);
     searcherFiltersLayout->addWidget(searchTids, 0, 1);
     searcherFiltersLayout->setRowStretch(1, 1);
-    search = new QPushButton(tr("Search"));
-    search->setObjectName("pushButtonSearch");
-    searcherInfoLayout->addWidget(search, 3, 0, 1, 2);
     searcherLayout->addWidget(searcherInfo, 0, 0);
     searcherLayout->addWidget(searcherFilters, 0, 1);
     searchModel = new QStandardItemModel(this);
-    searchModel->setHorizontalHeaderLabels({ tr("TID"), tr("Type"), tr("First Press"), tr("NEW GAME"), tr("Phases"), tr("Time") });
+    searchModel->setHorizontalHeaderLabels({ tr("TID"), tr("Type"), tr("First Press"), tr("NEW GAME"), tr("Time") });
     searchTable = table(searchModel, "tableViewSearcher");
-    searcherLayout->addWidget(searchTable, 1, 0, 1, 2);
-    searcherLayout->setRowStretch(1, 1);
-
-    // ======== Generator ========
-    auto *generatorPage = new QWidget;
-    auto *generatorLayout = new QGridLayout(generatorPage);
-    auto *generatorInfo = new QGroupBox(tr("RNG Info"));
-    auto *generatorInfoLayout = new QGridLayout(generatorInfo);
-    firstPress = new QComboBox;
-    firstPress->setObjectName("comboBoxFirstPress");
-    frame = new QSpinBox;
-    frame->setObjectName("spinBoxFrame");
-    frame->setRange(219, 594);
-    frame->setValue(400);
-    initialFrame = new TextBox;
-    initialFrame->setObjectName("textBoxInitialFrame");
-    initialFrame->setValues(InputType::Advance32Bit);
-    initialFrame->setText("0");
-    maxFrame = new TextBox;
-    maxFrame->setObjectName("textBoxMaxFrame");
-    maxFrame->setValues(InputType::Advance32Bit);
-    maxFrame->setText("3600");
-    generatorInfoLayout->addWidget(new QLabel(tr("First Press")), 0, 0);
-    generatorInfoLayout->addWidget(firstPress, 0, 1);
-    generatorInfoLayout->addWidget(new QLabel(tr("Frame")), 1, 0);
-    generatorInfoLayout->addWidget(frame, 1, 1);
-    generatorInfoLayout->addWidget(new QLabel(tr("Initial Frame")), 2, 0);
-    generatorInfoLayout->addWidget(initialFrame, 2, 1);
-    generatorInfoLayout->addWidget(new QLabel(tr("Max Frame")), 3, 0);
-    generatorInfoLayout->addWidget(maxFrame, 3, 1);
-    auto *generatorFilters = new QGroupBox(tr("Filters"));
-    auto *generatorFiltersLayout = new QGridLayout(generatorFilters);
-    generateTids = new QLineEdit;
-    generateTids->setObjectName("lineEditGenerateTIDs");
-    generatorFiltersLayout->addWidget(new QLabel(tr("TID")), 0, 0);
-    generatorFiltersLayout->addWidget(generateTids, 0, 1);
-    generatorFiltersLayout->setRowStretch(1, 1);
-    generate = new QPushButton(tr("Generate"));
-    generate->setObjectName("pushButtonGenerate");
-    generatorInfoLayout->addWidget(generate, 4, 0, 1, 2);
-    generatorLayout->addWidget(generatorInfo, 0, 0);
-    generatorLayout->addWidget(generatorFilters, 0, 1);
-    generateModel = new QStandardItemModel(this);
-    generateModel->setHorizontalHeaderLabels({ tr("NEW GAME"), tr("Phases"), tr("Time"), tr("TID") });
-    generateTable = table(generateModel, "tableViewGenerator");
-    generatorLayout->addWidget(generateTable, 1, 0, 1, 2);
-    generatorLayout->setRowStretch(1, 1);
-    tabs->addTab(generatorPage, tr("Generator")); // PokéFinder order: Generator, then Searcher
-    tabs->addTab(searcherPage, tr("Searcher"));
 
     // ======== Frame Finder ========
-    auto *finderSide = new QVBoxLayout;
     auto *finder = new QGroupBox(tr("Frame Finder"));
     auto *finderLayout = new QGridLayout(finder);
     obtainedTid = new TextBox;
@@ -276,27 +208,30 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     findTable = table(findModel, "tableViewFinder");
     findTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     findTable->horizontalHeader()->setStretchLastSection(true);
-    finderSide->addWidget(finder);
-    finderSide->addWidget(findTable, 1);
-    body->addLayout(finderSide, 2);
 
-    fillFirstPress();
+    // as Form/Gen4/IDs4.ui: the two boxes side by side, each table under its box
+    auto *grid = new QGridLayout;
+    grid->addWidget(searcher, 0, 0);
+    grid->addWidget(finder, 0, 1);
+    grid->addWidget(searchTable, 1, 0);
+    grid->addWidget(findTable, 1, 1);
+    grid->setRowStretch(1, 1);
+    grid->setColumnStretch(0, 3);
+    grid->setColumnStretch(1, 2);
+    layout->addLayout(grid, 1);
+
     if (!tables().loaded())
     {
         search->setEnabled(false);
-        generate->setEnabled(false);
         find->setEnabled(false);
     }
 
     connect(language, &QComboBox::currentIndexChanged, this, [this] {
         QSettings().setValue("gen2Tid/language", QString::fromStdString(lang()));
         searchModel->removeRows(0, searchModel->rowCount());
-        generateModel->removeRows(0, generateModel->rowCount());
         findModel->removeRows(0, findModel->rowCount());
     });
-    connect(firstPress, &QComboBox::currentIndexChanged, this, [this] { frame->setEnabled(firstPress->currentData().toInt() < 0); });
     connect(search, &QPushButton::clicked, this, &IDs2::runSearch);
-    connect(generate, &QPushButton::clicked, this, &IDs2::runGenerate);
     connect(find, &QPushButton::clicked, this, &IDs2::runFind);
 
     resize(1100, 620);
@@ -327,22 +262,6 @@ bool IDs2::parseTids(const QString &text, std::bitset<65536> &want) const
     return true;
 }
 
-void IDs2::fillFirstPress()
-{
-    // the windows are the same in every language: S0 hold A from the Reset, S1-S11, then the exact frames
-    const auto &all = tables().settings("en");
-    for (const auto &s : all)
-    {
-        if (s.kind == 2)
-        {
-            break;
-        }
-        firstPress->addItem(s.kind == 0 ? tr("Hold A") : tr("Window %1").arg(firstPressText(s)), s.index);
-    }
-    firstPress->addItem(tr("Exact Frame"), -1);
-    frame->setEnabled(false);
-}
-
 void IDs2::runSearch()
 {
     std::bitset<65536> want;
@@ -370,53 +289,8 @@ void IDs2::runSearch()
         row << item(typeText(prec), static_cast<qlonglong>(static_cast<int>(prec)) * 100000000LL + p.poll);
         row << item(firstPressText(s), s.kind == 0 ? 0 : static_cast<int>(s.first));
         row << item(QString("%1-%2").arg(p.poll - 3).arg(p.poll), p.poll);
-        row << item(phasesText(s, p.poll), p.poll);
         row << item(QString::number(time, 'f', 3), time);
         searchModel->appendRow(row);
-    }
-}
-
-void IDs2::runGenerate()
-{
-    std::bitset<65536> want;
-    if (!parseTids(generateTids->text(), want))
-    {
-        return;
-    }
-    bool filtered = want.any();
-    const auto &all = tables().settings(lang());
-    int index = -1;
-    int s = firstPress->currentData().toInt();
-    for (std::size_t i = 0; i < all.size(); i++)
-    {
-        if ((s >= 0 && all[i].kind != 2 && all[i].index == s) || (s < 0 && all[i].kind == 2 && all[i].first == frame->value()))
-        {
-            index = static_cast<int>(i);
-            break;
-        }
-    }
-    generateModel->removeRows(0, generateModel->rowCount());
-    generateTable->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
-    if (index < 0)
-    {
-        return;
-    }
-    // NEW GAME frame range: a poll p is listed when its press window p-3..p overlaps [initial, max]
-    std::uint32_t lo = initialFrame->getUInt(), hi = maxFrame->getUInt();
-    auto rows = tables().browse(lang(), static_cast<std::uint16_t>(index), TidTables::seconds(lo) - 1, TidTables::seconds(hi) + 1);
-    for (const auto &r : rows)
-    {
-        if (r.poll < lo || r.poll - 3 > hi || (filtered && !want.test(r.tid)))
-        {
-            continue;
-        }
-        double time = TidTables::seconds(TidTables::aimFrame(r.poll));
-        QList<QStandardItem *> row;
-        row << item(QString("%1-%2").arg(r.poll - 3).arg(r.poll), r.poll);
-        row << item(phasesText(all[index], r.poll), r.poll);
-        row << item(QString::number(time, 'f', 3), time);
-        row << item(tidText(r.tid), r.tid);
-        generateModel->appendRow(row);
     }
 }
 

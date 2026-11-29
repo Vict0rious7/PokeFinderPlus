@@ -8,18 +8,17 @@ PokeFinderPlus is Victor's unofficial fork of PokéFinder (GPL-3.0). Read this b
   `Form/Gen3/IDs3.ui`, `Form/Gen4/IDs4.ui`. `Celebi2` (a guided flow) predates this rule and is not a model.
 - **Minimal text.** Short labels in Title Case ("Initial Advances", "Max Frame", "TID"). No instructions, explanations,
   help paragraphs, step lists, status sentences or tooltips that the base app wouldn't have. Errors: a short `QMessageBox`.
-- **Same layout:** tabs **Generator, then Searcher**. In each tab: group boxes "RNG Info" (inputs, with the
-  Generate / Search button at the bottom of the group), "Settings" when needed, "Filters"; the results table under them.
+- **Same layout:** tabs **Generator, then Searcher** when a window has both; ID windows with a finder follow
+  `Form/Gen4/IDs4.ui` (Searcher and Seed/Frame Finder side by side, each with its table below). Group boxes "RNG Info"
+  (inputs, with the Generate / Search button at the bottom of the group), "Settings" when needed, "Filters".
 - **Results:** `TableView` (Form/Controls), short column headers, sortable by clicking a header. Numbers as the base app
   shows them (frames / advances, seeds in hex); no prose in cells.
 - **Inputs:** the base controls (`TextBox` with an `InputType`, combo boxes, check boxes, the existing filter widgets).
 - **Main window:** buttons named like the base ones ("IDs", "Static", "Wild", "Eggs"), in the generation's tab.
   Window titles like "Gen 3 Static", "Gen 2 TID".
-- **Timer values as they are typed:** when a result is played with PokeTimerPlus, show a "Phases" column with the
-  exact numbers to type (frame differences, beeps 12 frames before each press, as the Celebi window), next to the
-  absolute frames. (2026-11-29: an absolute frame typed as a phase cost a TID attempt.)
-- **No bloat:** no extra panels, copy buttons, calibration fields or app-to-app links unless Victor asks. PokeTimerPlus is
-  not linked from Gen 2 for now: players type the frames into the timer.
+- **No bloat:** no extra panels, copy buttons, calibration fields or app-to-app links unless Victor asks. Gen 2 shows
+  absolute frames (from the VC Reset confirm); players turn them into timer phases themselves. No reaction-time lead
+  (e.g. Victor's 12 frames) in shown values: that belongs to the player's setup.
 - When unsure, do what the base app does and ask Victor rather than adding UI.
 
 ## Code

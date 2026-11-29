@@ -16,10 +16,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
- * PokeFinderPlus: new file. Gen 2 trainer IDs (Pokémon Crystal, 3DS Virtual Console). Generator: the TIDs of one first
- * press by NEW GAME frame. Searcher: every plan (first press + NEW GAME frame) for the TIDs entered, easiest first.
- * Frame Finder (as Gen 4's Seed Finder): the frames that gave an obtained TID, nearest to the planned ones. Phases columns:
- * what to type in PokeTimerPlus. Data: Core/Gen2/TidTables (shipped tables, Victor 2026-11-29).
+ * PokeFinderPlus: new file. Gen 2 trainer IDs (Pokémon Crystal, 3DS Virtual Console), laid out like Gen 4's IDs window.
+ * Searcher: every plan (first press + NEW GAME frame) for the TIDs entered, easiest first. Frame Finder: the frames that
+ * gave an obtained TID, nearest to the planned ones. Absolute frames from the VC Reset confirm. Data: Core/Gen2/TidTables
+ * (shipped tables, Victor 2026-11-29).
  */
 
 #ifndef IDS2_HPP
@@ -38,7 +38,7 @@ class TableView;
 class TextBox;
 
 /**
- * @brief Crystal VC trainer IDs: TIDs by NEW GAME frame (Generator), plans for a TID (Searcher), frames hit (Frame Finder).
+ * @brief Crystal VC trainer IDs: plans for a TID (Searcher), frames that gave an obtained TID (Frame Finder).
  */
 class IDs2 final : public QWidget
 {
@@ -61,16 +61,6 @@ private:
     QStandardItemModel *searchModel;
     TableView *searchTable;
 
-    // Generator
-    QComboBox *firstPress;
-    QSpinBox *frame;
-    TextBox *initialFrame;
-    TextBox *maxFrame;
-    QLineEdit *generateTids;
-    QPushButton *generate;
-    QStandardItemModel *generateModel;
-    TableView *generateTable;
-
     // Frame Finder
     TextBox *obtainedTid;
     TextBox *plannedFirst;
@@ -83,9 +73,7 @@ private:
     std::string lang() const;
     /// TIDs typed (comma / space separated); false when one isn't 0-65535
     bool parseTids(const QString &text, std::bitset<65536> &want) const;
-    void fillFirstPress();
     void runSearch();
-    void runGenerate();
     void runFind();
 };
 

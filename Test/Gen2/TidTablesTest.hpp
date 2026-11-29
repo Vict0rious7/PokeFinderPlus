@@ -23,7 +23,6 @@ private slots:
     void searchOrder();
     void pressWindow();
     void browse();
-    void phases();
     void finder();
 };
 
