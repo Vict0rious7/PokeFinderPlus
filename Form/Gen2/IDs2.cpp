@@ -173,15 +173,14 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     searcherFiltersLayout->setRowStretch(1, 1);
     search = new QPushButton(tr("Search"));
     search->setObjectName("pushButtonSearch");
+    searcherInfoLayout->addWidget(search, 3, 0, 1, 2);
     searcherLayout->addWidget(searcherInfo, 0, 0);
     searcherLayout->addWidget(searcherFilters, 0, 1);
-    searcherLayout->addWidget(search, 1, 0, 1, 2);
     searchModel = new QStandardItemModel(this);
     searchModel->setHorizontalHeaderLabels({ tr("TID"), tr("Type"), tr("First Press"), tr("NEW GAME"), tr("Time") });
     searchTable = table(searchModel, "tableViewSearcher");
-    searcherLayout->addWidget(searchTable, 2, 0, 1, 2);
-    searcherLayout->setRowStretch(2, 1);
-    tabs->addTab(searcherPage, tr("Searcher"));
+    searcherLayout->addWidget(searchTable, 1, 0, 1, 2);
+    searcherLayout->setRowStretch(1, 1);
 
     // ======== Generator ========
     auto *generatorPage = new QWidget;
@@ -219,15 +218,16 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     generatorFiltersLayout->setRowStretch(1, 1);
     generate = new QPushButton(tr("Generate"));
     generate->setObjectName("pushButtonGenerate");
+    generatorInfoLayout->addWidget(generate, 4, 0, 1, 2);
     generatorLayout->addWidget(generatorInfo, 0, 0);
     generatorLayout->addWidget(generatorFilters, 0, 1);
-    generatorLayout->addWidget(generate, 1, 0, 1, 2);
     generateModel = new QStandardItemModel(this);
     generateModel->setHorizontalHeaderLabels({ tr("NEW GAME"), tr("Time"), tr("TID") });
     generateTable = table(generateModel, "tableViewGenerator");
-    generatorLayout->addWidget(generateTable, 2, 0, 1, 2);
-    generatorLayout->setRowStretch(2, 1);
-    tabs->addTab(generatorPage, tr("Generator"));
+    generatorLayout->addWidget(generateTable, 1, 0, 1, 2);
+    generatorLayout->setRowStretch(1, 1);
+    tabs->addTab(generatorPage, tr("Generator")); // PokéFinder order: Generator, then Searcher
+    tabs->addTab(searcherPage, tr("Searcher"));
 
     fillFirstPress();
     if (!tables().loaded())
