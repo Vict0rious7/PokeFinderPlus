@@ -18,7 +18,7 @@ namespace Gen2
     namespace
     {
         // runs/t31 mkpack.py "pipeline" section hash (2026-11-29)
-        constexpr const char *PACK_PIPELINE_T31 = "bd16b4c050be948a1e86023365c5ff7ae222e828968130dddd7dd95befbea05c";
+        constexpr const char *PACK_PIPELINE_T31 = "ff545ecac9fedc3b37be9da24f4826dcc6be5d566feb514f2e70093de4b26471";
     }
 
     const std::vector<std::string> &knownPackCores()
