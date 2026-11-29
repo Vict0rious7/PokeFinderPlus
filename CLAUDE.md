@@ -15,6 +15,9 @@ PokeFinderPlus is Victor's unofficial fork of PokéFinder (GPL-3.0). Read this b
 - **Inputs:** the base controls (`TextBox` with an `InputType`, combo boxes, check boxes, the existing filter widgets).
 - **Main window:** buttons named like the base ones ("IDs", "Static", "Wild", "Eggs"), in the generation's tab.
   Window titles like "Gen 3 Static", "Gen 2 TID".
+- **Timer values as they are typed:** when a result is played with PokeTimerPlus, show a "Phases" column with the
+  exact numbers to type (frame differences, beeps 12 frames before each press, as the Celebi window), next to the
+  absolute frames. (2026-11-29: an absolute frame typed as a phase cost a TID attempt.)
 - **No bloat:** no extra panels, copy buttons, calibration fields or app-to-app links unless Victor asks. PokeTimerPlus is
   not linked from Gen 2 for now: players type the frames into the timer.
 - When unsure, do what the base app does and ask Victor rather than adding UI.

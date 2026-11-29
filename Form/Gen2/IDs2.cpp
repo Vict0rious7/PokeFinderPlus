@@ -82,6 +82,17 @@ namespace
         return QString("%1").arg(tid, 5, 10, QChar('0'));
     }
 
+    /// PokeTimerPlus phases, as typed in the timer: "533 / 242"
+    QString phasesText(const TidSetting &s, std::uint32_t poll)
+    {
+        QStringList out;
+        for (int p : TidTables::phases(s, poll))
+        {
+            out << QString::number(p);
+        }
+        return out.join(" / ");
+    }
+
     QStandardItem *item(const QString &text, const QVariant &sort)
     {
         auto *i = new QStandardItem(text);
@@ -141,9 +152,11 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     top->addStretch();
     layout->addLayout(top);
 
+    auto *body = new QHBoxLayout;
+    layout->addLayout(body, 1);
     auto *tabs = new QTabWidget;
     tabs->setObjectName("tabWidgetIDs2");
-    layout->addWidget(tabs);
+    body->addWidget(tabs, 3);
 
     // ======== Searcher ========
     auto *searcherPage = new QWidget;
@@ -177,7 +190,7 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     searcherLayout->addWidget(searcherInfo, 0, 0);
     searcherLayout->addWidget(searcherFilters, 0, 1);
     searchModel = new QStandardItemModel(this);
-    searchModel->setHorizontalHeaderLabels({ tr("TID"), tr("Type"), tr("First Press"), tr("NEW GAME"), tr("Time") });
+    searchModel->setHorizontalHeaderLabels({ tr("TID"), tr("Type"), tr("First Press"), tr("NEW GAME"), tr("Phases"), tr("Time") });
     searchTable = table(searchModel, "tableViewSearcher");
     searcherLayout->addWidget(searchTable, 1, 0, 1, 2);
     searcherLayout->setRowStretch(1, 1);
@@ -222,30 +235,71 @@ IDs2::IDs2(QWidget *parent) : QWidget(parent)
     generatorLayout->addWidget(generatorInfo, 0, 0);
     generatorLayout->addWidget(generatorFilters, 0, 1);
     generateModel = new QStandardItemModel(this);
-    generateModel->setHorizontalHeaderLabels({ tr("NEW GAME"), tr("Time"), tr("TID") });
+    generateModel->setHorizontalHeaderLabels({ tr("NEW GAME"), tr("Phases"), tr("Time"), tr("TID") });
     generateTable = table(generateModel, "tableViewGenerator");
     generatorLayout->addWidget(generateTable, 1, 0, 1, 2);
     generatorLayout->setRowStretch(1, 1);
     tabs->addTab(generatorPage, tr("Generator")); // PokéFinder order: Generator, then Searcher
     tabs->addTab(searcherPage, tr("Searcher"));
 
+    // ======== Frame Finder ========
+    auto *finderSide = new QVBoxLayout;
+    auto *finder = new QGroupBox(tr("Frame Finder"));
+    auto *finderLayout = new QGridLayout(finder);
+    obtainedTid = new TextBox;
+    obtainedTid->setObjectName("textBoxObtainedTID");
+    obtainedTid->setValues(InputType::TIDSID);
+    plannedFirst = new TextBox;
+    plannedFirst->setObjectName("textBoxPlannedFirst");
+    plannedFirst->setValues(InputType::Advance32Bit);
+    plannedFirst->setText("0");
+    plannedNewGame = new TextBox;
+    plannedNewGame->setObjectName("textBoxPlannedNewGame");
+    plannedNewGame->setValues(InputType::Advance32Bit);
+    maxOffset = new QSpinBox;
+    maxOffset->setObjectName("spinBoxMaxOffset");
+    maxOffset->setRange(0, 3000);
+    maxOffset->setValue(60);
+    find = new QPushButton(tr("Find"));
+    find->setObjectName("pushButtonFind");
+    finderLayout->addWidget(new QLabel(tr("TID Obtained")), 0, 0);
+    finderLayout->addWidget(obtainedTid, 0, 1);
+    finderLayout->addWidget(new QLabel(tr("First Press")), 1, 0);
+    finderLayout->addWidget(plannedFirst, 1, 1);
+    finderLayout->addWidget(new QLabel(tr("NEW GAME")), 2, 0);
+    finderLayout->addWidget(plannedNewGame, 2, 1);
+    finderLayout->addWidget(new QLabel(tr("Max Offset")), 3, 0);
+    finderLayout->addWidget(maxOffset, 3, 1);
+    finderLayout->addWidget(find, 4, 0, 1, 2);
+    findModel = new QStandardItemModel(this);
+    findModel->setHorizontalHeaderLabels({ tr("Type"), tr("First Press"), tr("NEW GAME"), tr("First Offset"), tr("NEW GAME Offset") });
+    findTable = table(findModel, "tableViewFinder");
+    findTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    findTable->horizontalHeader()->setStretchLastSection(true);
+    finderSide->addWidget(finder);
+    finderSide->addWidget(findTable, 1);
+    body->addLayout(finderSide, 2);
+
     fillFirstPress();
     if (!tables().loaded())
     {
         search->setEnabled(false);
         generate->setEnabled(false);
+        find->setEnabled(false);
     }
 
     connect(language, &QComboBox::currentIndexChanged, this, [this] {
         QSettings().setValue("gen2Tid/language", QString::fromStdString(lang()));
         searchModel->removeRows(0, searchModel->rowCount());
         generateModel->removeRows(0, generateModel->rowCount());
+        findModel->removeRows(0, findModel->rowCount());
     });
     connect(firstPress, &QComboBox::currentIndexChanged, this, [this] { frame->setEnabled(firstPress->currentData().toInt() < 0); });
     connect(search, &QPushButton::clicked, this, &IDs2::runSearch);
     connect(generate, &QPushButton::clicked, this, &IDs2::runGenerate);
+    connect(find, &QPushButton::clicked, this, &IDs2::runFind);
 
-    resize(700, 600);
+    resize(1100, 620);
 }
 
 IDs2::~IDs2() = default;
@@ -316,6 +370,7 @@ void IDs2::runSearch()
         row << item(typeText(prec), static_cast<qlonglong>(static_cast<int>(prec)) * 100000000LL + p.poll);
         row << item(firstPressText(s), s.kind == 0 ? 0 : static_cast<int>(s.first));
         row << item(QString("%1-%2").arg(p.poll - 3).arg(p.poll), p.poll);
+        row << item(phasesText(s, p.poll), p.poll);
         row << item(QString::number(time, 'f', 3), time);
         searchModel->appendRow(row);
     }
@@ -358,8 +413,29 @@ void IDs2::runGenerate()
         double time = TidTables::seconds(TidTables::aimFrame(r.poll));
         QList<QStandardItem *> row;
         row << item(QString("%1-%2").arg(r.poll - 3).arg(r.poll), r.poll);
+        row << item(phasesText(all[index], r.poll), r.poll);
         row << item(QString::number(time, 'f', 3), time);
         row << item(tidText(r.tid), r.tid);
         generateModel->appendRow(row);
+    }
+}
+
+void IDs2::runFind()
+{
+    const auto &all = tables().settings(lang());
+    auto matches = tables().find(lang(), obtainedTid->getUShort(), plannedFirst->getUInt(), plannedNewGame->getUInt(),
+                                 static_cast<std::uint32_t>(maxOffset->value()));
+    findModel->removeRows(0, findModel->rowCount());
+    findTable->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder); // nearest first
+    for (const auto &m : matches)
+    {
+        const auto &s = all[m.setting];
+        QList<QStandardItem *> row;
+        row << item(typeText(s.precision()), static_cast<int>(s.precision()));
+        row << item(firstPressText(s), s.kind == 0 ? 0 : static_cast<int>(s.first));
+        row << item(QString("%1-%2").arg(m.poll - 3).arg(m.poll), m.poll);
+        row << item(QString("%1%2").arg(m.firstOffset > 0 ? "+" : "").arg(m.firstOffset), m.firstOffset);
+        row << item(QString("%1%2").arg(m.newGameOffset > 0 ? "+" : "").arg(m.newGameOffset), m.newGameOffset);
+        findModel->appendRow(row);
     }
 }
