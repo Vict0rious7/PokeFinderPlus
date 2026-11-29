@@ -9,6 +9,7 @@
 #include <Core/Gen2/TidTables.hpp>
 #include <QFile>
 #include <QTest>
+#include <cstdlib>
 
 using namespace Gen2;
 
@@ -260,4 +261,43 @@ void TidTablesTest::browse()
     QCOMPARE(rows.front().poll, 602u);
     QCOMPARE(int(rows.back().tid), 24353);
     QVERIFY(tables().browse("fr", 999, 0, 10).empty());
+}
+
+void TidTablesTest::phases()
+{
+    // PokeTimerPlus phases, beeps 12 frames before each press (as the Celebi window)
+    const auto &fr = tables().settings("fr");
+    int k545 = settingIndex(fr, "T2", 545);
+    QCOMPARE(TidTables::phases(fr[k545], 789), (std::vector<int> { 533, 242 })); // FR 6969: press 545, NEW GAME 787
+    QCOMPARE(TidTables::phases(fr[0], 1146), (std::vector<int> { 1132 })); // hold A from Reset: one phase
+    QCOMPARE(TidTables::phases(fr[2], 1000), (std::vector<int> { 647 - 12, 998 - 647 })); // window 615-680: centre 647
+}
+
+void TidTablesTest::finder()
+{
+    // Victor 2026-11-29: plan FR 6969 (frame 545, NEW GAME 787) typed as phases 545 / 787 -> TID 38908. The finder
+    // explains it: first press at 554 (+9), NEW GAME at 1339-1342 (545 + 787 = 1332, +9 late on both presses)
+    const auto &fr = tables().settings("fr");
+    auto m = tables().find("fr", 38908, 545, 787, 60);
+    QVERIFY(!m.empty());
+    QCOMPARE(fr[m[0].setting].name(), std::string("Frame 554"));
+    QCOMPARE(m[0].poll, 1342u);
+    QCOMPARE(m[0].firstOffset, 9);
+    QCOMPARE(m[0].newGameOffset, 1339 - 787);
+    for (std::size_t i = 1; i < m.size(); i++)
+    {
+        QVERIFY(std::abs(m[i - 1].firstOffset) + std::abs(m[i - 1].newGameOffset)
+                <= std::abs(m[i].firstOffset) + std::abs(m[i].newGameOffset));
+    }
+    // the plan itself is found with offsets 0
+    auto self = tables().find("fr", 6969, 545, 787, 0);
+    QVERIFY(!self.empty());
+    QCOMPARE(fr[self[0].setting].name(), std::string("Frame 545"));
+    QCOMPARE(self[0].poll, 789u);
+    QCOMPARE(self[0].newGameOffset, 0);
+    // a press inside a window counts as offset 0 for that window
+    auto win = tables().find("fr", fr[2].tids[10], 650, fr[2].p0 + 40 - 2, 0);
+    QVERIFY(!win.empty());
+    QCOMPARE(int(win[0].setting), 2);
+    QCOMPARE(win[0].firstOffset, 0);
 }

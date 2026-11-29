@@ -7,6 +7,7 @@
 #include "TidTables.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace Gen2
@@ -227,6 +228,52 @@ namespace Gen2
             }
             out.push_back(TidPlan { set.tids[i], setting, poll });
         }
+        return out;
+    }
+
+    int TidTables::firstAim(const TidSetting &s)
+    {
+        return s.kind == 0 ? -1 : (s.first + s.last) / 2;
+    }
+
+    std::vector<int> TidTables::phases(const TidSetting &s, std::uint32_t poll)
+    {
+        int newGame = static_cast<int>(aimFrame(poll));
+        int first = firstAim(s);
+        if (first < 0)
+        {
+            return { newGame - TIMER_LEAD };
+        }
+        return { first - TIMER_LEAD, newGame - first };
+    }
+
+    std::vector<TidMatch> TidTables::find(const std::string &lang, std::uint16_t tid, std::uint32_t plannedFirst,
+                                          std::uint32_t plannedNewGame, std::uint32_t maxFirstOffset) const
+    {
+        auto distance = [](long planned, long lo, long hi) { return planned < lo ? lo - planned : planned > hi ? hi - planned : 0L; };
+        std::vector<TidMatch> out;
+        const auto &all = settings(lang);
+        for (std::size_t s = 0; s < all.size(); s++)
+        {
+            const auto &set = all[s];
+            long firstOffset = distance(plannedFirst, set.first, set.last);
+            if (static_cast<std::uint32_t>(std::labs(firstOffset)) > maxFirstOffset)
+            {
+                continue;
+            }
+            for (std::uint32_t i = 0; i < set.count; i++)
+            {
+                if (set.tids[i] == tid)
+                {
+                    std::uint32_t poll = set.p0 + PERIOD * i;
+                    out.push_back(TidMatch { static_cast<std::uint16_t>(s), poll, static_cast<int>(firstOffset),
+                                             static_cast<int>(distance(plannedNewGame, poll - 3, poll)) });
+                }
+            }
+        }
+        std::sort(out.begin(), out.end(), [](const TidMatch &a, const TidMatch &b) {
+            return std::abs(a.firstOffset) + std::abs(a.newGameOffset) < std::abs(b.firstOffset) + std::abs(b.newGameOffset);
+        });
         return out;
     }
 }
