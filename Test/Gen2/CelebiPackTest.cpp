@@ -157,8 +157,8 @@ void CelebiPackTest::realPack()
         auto [p, err] = loadPack(dir.toStdString(), v);
         QVERIFY2(p.has_value(), err.c_str());
         QCOMPARE(p->setups.size(), std::size_t(8));
-        QCOMPARE(p->cal.size(), std::size_t(2 * 4 * 3 * 81)); // Kenji x k x hours 01-03 x X
-        QCOMPARE(p->flag.size(), std::size_t(2 * 3 * 3 * 81)); // k 1-3
+        QCOMPARE(p->cal.size(), std::size_t(2 * (4 * 3 + 3) * 81)); // Kenji x (k 0-3 at hours 01-03 + k 0/1/3 at 00) x X
+        QCOMPARE(p->flag.size(), std::size_t(2 * (3 * 3 + 2) * 81)); // k 1-3 at hours 01-03, k 1/3 at 00
         for (const auto &s : p->setups)
         {
             if (s.status == "ok")

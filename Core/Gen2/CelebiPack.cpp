@@ -18,13 +18,13 @@ namespace Gen2
     namespace
     {
         // runs/t31 mkpack.py "pipeline" section hash (2026-11-29)
-        constexpr const char *PACK_PIPELINE_T31 = "ff545ecac9fedc3b37be9da24f4826dcc6be5d566feb514f2e70093de4b26471";
+        constexpr const char *PACK_PIPELINE_T31 = "ccc35cf007ef5e6238a91cf29676d25f45444cc86a0cf8fea78c915e630518ef";
     }
 
     const std::vector<std::string> &knownPackCores()
     {
-        // master 9f096411 (4.4.2-plus.2): Core/Gen2 tree / Test/Gen2/golden2 tree
-        static const std::vector<std::string> v { "66d842bea8dc918d0314c13fa56e1353cc42ac44/4cb0031d19f9e4259667e39e162f96894bad5d35" };
+        // celebi-tables-fr aa2c8852 (9f096411 + the carry fix): Core/Gen2 tree / Test/Gen2/golden2 tree
+        static const std::vector<std::string> v { "d26dddf3af6993d69b4ee12c8a36f2b40c62fd70/4cb0031d19f9e4259667e39e162f96894bad5d35" };
         return v;
     }
 
