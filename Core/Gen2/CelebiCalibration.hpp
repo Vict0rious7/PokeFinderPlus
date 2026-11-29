@@ -16,6 +16,7 @@
 #include <Core/Gen2/CrystalSave.hpp>
 #include <array>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -49,6 +50,10 @@ namespace Gen2
     };
     /// Chip clock + offset giving in-game ih:im:isec with exactly the carry pattern CARRY[k].
     CarryRep carryRep(int ih, int im, int k, int isec = 30);
+    /// carryRep at im, or at the nearest minute of the same hour that has a clock with the pattern CARRY[k]; none when the
+    /// hour has none. Two (time, k) can't occur: k 1 (seconds carry only) at minute :00, and k 2 (minute carry, no hour carry)
+    /// anywhere in hour 00, since a minute carry always moves the hour off 0.
+    std::optional<CarryRep> carryRepNear(int ih, int im, int k, int isec = 30);
 
     struct CalJob
     {

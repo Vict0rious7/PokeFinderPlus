@@ -88,33 +88,63 @@ namespace Gen2
         return dvCands(dvStats(dv));
     }
 
+    namespace
+    {
+        std::optional<CarryRep> findRep(int ih, int im, int k, int isec)
+        {
+            const int *want = CARRY[k];
+            int Os = want[0] ? 40 : 0;
+            std::vector<int> hs { want[2] ? 22 : 0 }, ms { want[1] ? 30 : 0 };
+            for (int i = 0; i < 24; i++)
+            {
+                hs.push_back(i);
+            }
+            for (int i = 0; i < 60; i++)
+            {
+                ms.push_back(i);
+            }
+            for (int Oh : hs)
+            {
+                for (int Om : ms)
+                {
+                    int t = ((ih * 3600 + im * 60 + isec - (Oh * 3600 + Om * 60 + Os)) % 86400 + 86400) % 86400;
+                    int cs = t % 60, cm = (t / 60) % 60, ch = t / 3600;
+                    int c_s = cs + Os >= 60, c_m = cm + Om + c_s >= 60, c_h = ch + Oh + c_m >= 24;
+                    if (c_s == want[0] && c_m == want[1] && c_h == want[2])
+                    {
+                        return CarryRep { { cs, cm, ch, 117, 0 }, { Oh, Om, Os } };
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+    }
+
     CarryRep carryRep(int ih, int im, int k, int isec)
     {
-        const int *want = CARRY[k];
-        int Os = want[0] ? 40 : 0;
-        std::vector<int> hs { want[2] ? 22 : 0 }, ms { want[1] ? 30 : 0 };
-        for (int i = 0; i < 24; i++)
+        if (auto r = findRep(ih, im, k, isec))
         {
-            hs.push_back(i);
+            return *r;
         }
-        for (int i = 0; i < 60; i++)
+        throw std::runtime_error("no representative clock for this in-game time and carry count");
+    }
+
+    std::optional<CarryRep> carryRepNear(int ih, int im, int k, int isec)
+    {
+        for (int d = 0; d < 60; d++)
         {
-            ms.push_back(i);
-        }
-        for (int Oh : hs)
-        {
-            for (int Om : ms)
+            for (int m : { im - d, im + d })
             {
-                int t = ((ih * 3600 + im * 60 + isec - (Oh * 3600 + Om * 60 + Os)) % 86400 + 86400) % 86400;
-                int cs = t % 60, cm = (t / 60) % 60, ch = t / 3600;
-                int c_s = cs + Os >= 60, c_m = cm + Om + c_s >= 60, c_h = ch + Oh + c_m >= 24;
-                if (c_s == want[0] && c_m == want[1] && c_h == want[2])
+                if (m >= 0 && m < 60)
                 {
-                    return { { cs, cm, ch, 117, 0 }, { Oh, Om, Os } };
+                    if (auto r = findRep(ih, m, k, isec))
+                    {
+                        return r;
+                    }
                 }
             }
         }
-        throw std::runtime_error("no representative clock for this in-game time and carry count");
+        return std::nullopt;
     }
 
     std::vector<CalJob> calJobs(const CrystalSave &tpl, const Minimal &mini, const std::vector<Attempt> &attempts,
@@ -139,7 +169,12 @@ namespace Gen2
             {
                 for (auto [h, m] : hours)
                 {
-                    CarryRep cr = carryRep(h, m, k);
+                    auto rep = carryRepNear(h, m, k);
+                    if (!rep)
+                    {
+                        continue; // k 2 at hour 00 can't occur: no grid, no job
+                    }
+                    const CarryRep &cr = *rep;
                     Minimal mm = mini;
                     mm.start = { mini.start[0], cr.offset[0], cr.offset[1], cr.offset[2] };
                     mm.kenji = ke;

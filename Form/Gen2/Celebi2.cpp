@@ -912,9 +912,18 @@ void Celebi2::runCalibration()
             }
             if (r.state == CalState::Accepted && !(r.band && r.band->more))
             {
-                sessionAfterCalibration(session, r.verdict, r.band, static_cast<int>(calAttempts.size()), timerMs, accuracy, files->lang());
                 int k = r.band && r.band->kPlan ? *r.band->kPlan : (r.verdict.best.carries.empty() ? 0 : r.verdict.best.carries[0]);
-                HuntSetup h = huntSetup(visible, r.verdict.best.kenji, k, r.hour, r.minute);
+                HuntSetup h;
+                try
+                {
+                    h = huntSetup(visible, r.verdict.best.kenji, k, r.hour, r.minute);
+                }
+                catch (const std::exception &e)
+                {
+                    QMessageBox::warning(this, tr("Calibration"), QString::fromStdString(e.what()));
+                    return;
+                }
+                sessionAfterCalibration(session, r.verdict, r.band, static_cast<int>(calAttempts.size()), timerMs, accuracy, files->lang());
                 if (!setup || setup->kenji != h.kenji || setup->k != h.k || setup->hour != h.hour)
                 {
                     fsDone.clear();

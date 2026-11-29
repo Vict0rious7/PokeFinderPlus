@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <stdexcept>
 
 using json = nlohmann::json;
 
@@ -312,9 +313,14 @@ namespace Gen2
         h.k = k;
         h.hour = hour;
         h.minute = minute;
-        CarryRep cr = carryRep(hour, minute, k);
-        h.rtc = cr.rtc;
-        h.sram = toolSave(v, kenji, cr.offset);
+        auto cr = carryRepNear(hour, minute, k);
+        if (!cr)
+        {
+            throw std::runtime_error("Your calibration points to a clock that can't occur at in-game 00:00-00:59. Make your attempts "
+                                     "at 01:00 or later and calibrate again.");
+        }
+        h.rtc = cr->rtc;
+        h.sram = toolSave(v, kenji, cr->offset);
         return h;
     }
 
