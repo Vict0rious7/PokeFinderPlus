@@ -149,12 +149,21 @@ void CelebiPackTest::realPack()
     {
         QSKIP("POKEFINDERPLUS_GEN2_PACK not set");
     }
+    // the SHA-1 the Gen 2 window identifies (a ROM, or the ROM of a CIA's romfs): a pack naming another ROM is refused there
+    std::string fr;
+    for (const auto &k : KNOWN_ROMS)
+    {
+        if (std::string(k.lang) == "fr")
+        {
+            fr = k.sha1;
+        }
+    }
     for (auto [ra, en] : { std::pair { false, false }, std::pair { false, true }, std::pair { true, true } })
     {
         Visible v = standard();
         v.raikou = ra;
         v.entei = en;
-        auto [p, err] = loadPack(dir.toStdString(), v);
+        auto [p, err] = loadPack(dir.toStdString(), v, fr);
         QVERIFY2(p.has_value(), err.c_str());
         QCOMPARE(p->setups.size(), std::size_t(8));
         QCOMPARE(p->cal.size(), std::size_t(2 * (4 * 3 + 3) * 81)); // Kenji x (k 0-3 at hours 01-03 + k 0/1/3 at 00) x X
