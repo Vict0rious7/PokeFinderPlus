@@ -16,7 +16,7 @@ player's attempts and says when to switch plans, move the timer, re-save or reca
 | `CelebiSwitchRule` | Hunt advice: joint posterior over timer residual × play-time frame counter F (info-box press in the model). |
 | `CelebiSession` | Session state (the prototype's JSON) and the re-save step. |
 | `CelebiTool` | The flow the Gen 2 window runs, as the prototype's CLI chains it: the shipped save template, game-file loading, calibration with cached grids (resumable, cancellable), the plans for the calibrated class, the switch-rule grids and the hunt advice, session JSON helpers, grid files. |
-| `TidTables` | Trainer IDs (TID): the shipped tables `Core/Resources/Gen2/tid_tables.bin` (TID by first-press setting × NEW GAME poll, 6 languages incl. JP), plan search ranked by precision class, browse by time. Window: `Form/Gen2/IDs2`. See "Trainer IDs" below. |
+| `TidTables` | Trainer IDs (TID): the shipped tables `Core/Resources/Gen2/tid_tables.bin` (TID by first-press setting × NEW GAME poll, 6 languages incl. JP), plan search ranked by precision class, browse by time. Window: `Form/Gen2/IDs2` (button "IDs" in the Gen 2 tab: Searcher, Generator). See "Trainer IDs" below. |
 | `VcInputs` | The player's files: a .gbc ROM alone (recommended), recognised by its SHA-1 (`KNOWN_ROMS`: FR, DE, IT, ES, EN Rev 0, EN Rev A), or a decrypted CIA (the ROM from its romfs `rom/<code>` + the emulator check). An encrypted CIA is refused. No patch file is read: the VC patch never changes the encounter (test 4; Victor 2026-11-25). |
 
 ## Where the facts come from

@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/gen2">
+        <file alias="tid_tables.bin">../../Core/Resources/Gen2/tid_tables.bin</file>
+    </qresource>
+</RCC>
