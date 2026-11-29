@@ -371,6 +371,17 @@ QWidget *Celebi2::setupTab()
     sessionLabel->setWordWrap(true);
     sessionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     v->addWidget(sessionLabel);
+
+    auto *pb = new QHBoxLayout;
+    auto *packB = new QPushButton(tr("Standard-setup pack…"));
+    packB->setToolTip(tr("Optional: a folder of precomputed grids and plans for the standard setup (night block, fast text, mono, "
+                         "frame 1, no swarm). Calibration and plans then need no computing."));
+    connect(packB, &QPushButton::clicked, this, &Celebi2::choosePack);
+    packLabel = new QLabel;
+    packLabel->setWordWrap(true);
+    pb->addWidget(packB);
+    pb->addWidget(packLabel, 1);
+    v->addLayout(pb);
     v->addStretch();
     return w;
 }
@@ -737,6 +748,8 @@ void Celebi2::readOptions()
 
 void Celebi2::clearAfterOptions()
 {
+    m1.reset();
+    pack.reset(); // the variant follows the options: reloaded when used
     plan.reset();
     calResult.reset();
     setup.reset();
@@ -874,6 +887,10 @@ void Celebi2::runCalibration()
     auto att = calAttempts;
     int acc = accuracy;
     int tms = timerMs;
+    if (reloadPack())
+    {
+        seedCache(calCache, pack->cal); // same keys and bytes the tool would compute (packs: runs/t31 G1)
+    }
     auto cache = std::make_shared<GridCache>(calCache);
     auto result = std::make_shared<CalOutcome>();
     run(
@@ -888,6 +905,11 @@ void Celebi2::runCalibration()
             }
             calResult = *result;
             const auto &r = *result;
+            m1.reset();
+            if (pack)
+            {
+                m1 = ruleM1(visible, calAttempts, accuracy, calCache, pack->flag);
+            }
             if (r.state == CalState::Accepted && !(r.band && r.band->more))
             {
                 sessionAfterCalibration(session, r.verdict, r.band, static_cast<int>(calAttempts.size()), timerMs, accuracy, files->lang());
@@ -902,9 +924,91 @@ void Celebi2::runCalibration()
                     switchCache.clear();
                 }
                 setup = h;
+                applyPackPlans();
                 updatePhases();
             }
         });
+}
+
+// ====================================================================== standard-setup pack
+
+void Celebi2::choosePack()
+{
+    if (busy())
+    {
+        return;
+    }
+    QString dir = QFileDialog::getExistingDirectory(this, tr("Standard-setup pack folder"), packDir);
+    if (dir.isEmpty())
+    {
+        return;
+    }
+    packDir = dir;
+    if (!reloadPack())
+    {
+        QMessageBox::warning(this, tr("Standard-setup pack"), tr("This pack can't be used: %1.").arg(packProblem));
+    }
+    else
+    {
+        seedCache(calCache, pack->cal);
+        applyPackPlans();
+        updatePhases();
+    }
+    save();
+    refresh();
+}
+
+bool Celebi2::reloadPack()
+{
+    packProblem.clear();
+    if (packDir.isEmpty())
+    {
+        pack.reset();
+        return false;
+    }
+    if (accuracy != 3)
+    {
+        pack.reset();
+        packProblem = tr("packs are made for the default press accuracy (±3 frames)");
+        return false;
+    }
+    if (!pack)
+    {
+        auto [p, err] = loadPack(packDir.toStdString(), visible, files ? files->sha1 : std::string());
+        if (!p)
+        {
+            packProblem = QString::fromStdString(err);
+            return false;
+        }
+        pack = std::move(p);
+    }
+    if (plan && !(plan->events == pack->plan.events && plan->presses == pack->plan.presses && plan->finalMin == pack->plan.finalMin))
+    {
+        pack.reset();
+        packProblem = tr("the pack's presses differ from the ones found for your game");
+        return false;
+    }
+    return true;
+}
+
+void Celebi2::applyPackPlans()
+{
+    if (!setup || !reloadPack())
+    {
+        return;
+    }
+    const PackSetup *s = pack->setup(setup->kenji, setup->k);
+    if (!s || s->status != "ok" || s->plans.size() < 2)
+    {
+        return; // the tool searches plans itself, as without a pack
+    }
+    plan1 = s->plans[0];
+    plan2 = s->plans[1];
+    fsDone.clear();
+    fsStopped = true;
+    switchCache.clear();
+    seedCache(switchCache, pack->switchGrids(*s));
+    saveGrids((basePath() + ".switch.grids").toStdString(), switchCache);
 }
 
 void Celebi2::newCalRound()
@@ -1325,6 +1429,10 @@ json Celebi2::toJson() const
     }
     j["hunt_attempts"] = hunt;
     j["history"] = history;
+    if (!packDir.isEmpty())
+    {
+        j["pack_dir"] = packDir.toStdString();
+    }
     return j;
 }
 
@@ -1332,6 +1440,9 @@ void Celebi2::fromJson(const json &j)
 {
     visible = visibleFromJson(j.value("visible", json::object()));
     accuracy = j.value("accuracy", 3);
+    packDir = QString::fromStdString(j.value("pack_dir", std::string()));
+    pack.reset();
+    m1.reset();
     timerMs = j.value("timer_ms", 0);
     playTime = QString::fromStdString(j.value("play_time", std::string()));
     chosenLang = QString::fromStdString(j.value("language", j.contains("files") ? j["files"].value("lang", std::string()) : std::string()));
@@ -1447,11 +1558,20 @@ void Celebi2::fromJson(const json &j)
                 },
                 [=, this] {
                     plan = *planOut;
-                    updatePhases();
                     if (*calOut && (*calOut)->complete)
                     {
                         calResult = *calOut;
+                        if (reloadPack())
+                        {
+                            m1 = ruleM1(visible, calAttempts, accuracy, calCache, pack->flag);
+                        }
                     }
+                    if (fsDone.empty())
+                    {
+                        applyPackPlans(); // plans 1 / 2 came from the pack (no fsearch jobs in the session)
+                    }
+                    updatePhases();
+                    refresh();
                 });
         });
     }
@@ -1606,6 +1726,20 @@ void Celebi2::refresh()
         filesLabel->setText(html);
     }
     sessionLabel->setText(tr("Session file: %1").arg(sessionPath));
+    if (packDir.isEmpty())
+    {
+        packLabel->setText(tr("No pack: the tool computes everything from your game."));
+    }
+    else if (pack)
+    {
+        packLabel->setText(tr("Pack: %1 (%2, %3). Calibration and plans are read from it.")
+                               .arg(esc(packDir), QString::fromStdString(pack->lang), QString::fromStdString(pack->variant)));
+    }
+    else
+    {
+        packLabel->setText(tr("Pack: %1%2").arg(esc(packDir), packProblem.isEmpty() ? tr(" (checked when you calibrate)")
+                                                                                : tr(" — not used: %1").arg(esc(packProblem))));
+    }
     start->setEnabled(!b && filesProblem().isEmpty());
     for (auto *w : std::initializer_list<QWidget *> { calAdd, calRemove, calRun, calNewRound, planRun, huntResave, huntRecal })
     {
@@ -1710,6 +1844,15 @@ void Celebi2::refreshCal()
                      .arg(timerMs + framesToMs(best.X))
                      .arg(timerMs)
                      .arg(signedMs(framesToMs(best.X)));
+        }
+        if (m1 && m1->fires)
+        {
+            p.prepend(tr("<b>Save once in game, then calibrate again</b>, if a calendar day has passed or you moved the 3DS clock since "
+                         "your last in-game save. Your attempts fit the game's \"clock past day 140\" state (%1 of %2 explained) better "
+                         "than any normal one (%3): until you save in game, every attempt runs that way and the plans won't hit.")
+                          .arg(m1->flag)
+                          .arg(m1->N)
+                          .arg(m1->normal));
         }
         html = p.join("<br><br>");
     }

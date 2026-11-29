@@ -1,0 +1,23 @@
+/*
+ * PokeFinderPlus: new file. Checks Core/Gen2/CelebiPack: the loader accepts a pack of a known core and pipeline version and
+ * refuses an unknown core, an unknown pipeline, a damaged file, another ROM and non-standard options (ROM-free, synthetic
+ * pack); with POKEFINDERPLUS_GEN2_PACK=<pack dir> also the real pack (all variants load, every setup has its switch grids).
+ *
+ * Copyright (C) 2026 Vict0rious7. GPL-3.0-or-later (see LICENSE).
+ */
+
+#ifndef CELEBIPACKTEST_HPP
+#define CELEBIPACKTEST_HPP
+
+#include <QObject>
+
+class CelebiPackTest : public QObject
+{
+    Q_OBJECT
+private slots:
+    void loadAndRefuse();
+    void variants();
+    void realPack();
+};
+
+#endif // CELEBIPACKTEST_HPP

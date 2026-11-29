@@ -23,6 +23,7 @@
 #include <QDebug>
 #include <QTest>
 #include <Test/Gen2/CelebiCalibrationTest.hpp> // PokeFinderPlus
+#include <Test/Gen2/CelebiPackTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/CelebiPlanTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/CelebiSearchTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/CelebiSessionTest.hpp> // PokeFinderPlus
@@ -123,6 +124,7 @@ int main()
     status += runTest<CelebiSessionTest>(fails);
     status += runTest<VcInputsTest>(fails);
     status += runTest<CelebiToolTest>(fails);
+    status += runTest<CelebiPackTest>(fails);
 
     // Gen 3
     status += runTest<EggGenerator3Test>(fails);

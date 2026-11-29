@@ -23,6 +23,8 @@ qt_add_executable(PokeFinderTest
     ${ENUM_HPP}
     Gen2/CelebiCalibrationTest.cpp
     Gen2/CelebiCalibrationTest.hpp
+    Gen2/CelebiPackTest.cpp
+    Gen2/CelebiPackTest.hpp
     Gen2/CelebiPlanTest.cpp
     Gen2/CelebiPlanTest.hpp
     Gen2/CelebiSearchTest.cpp

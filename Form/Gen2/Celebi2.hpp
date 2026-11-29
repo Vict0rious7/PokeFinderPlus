@@ -24,6 +24,7 @@
 #define CELEBI2_HPP
 
 #include <Core/Gen2/CelebiSession.hpp>
+#include <Core/Gen2/CelebiPack.hpp>
 #include <Core/Gen2/CelebiTool.hpp>
 #include <QWidget>
 #include <array>
@@ -81,6 +82,10 @@ private:
     std::vector<Gen2::HuntAttempt> huntAttempts;
     Gen2::GridCache calCache, switchCache;
     std::array<std::vector<Gen2::TimerRow>, 3> phases; // calibration plan, plan 1, plan 2
+    QString packDir; // standard-setup pack folder (optional; saved)
+    std::optional<Gen2::Pack> pack; // loaded from packDir for the current options
+    QString packProblem; // why the pack isn't used (empty when used or none chosen)
+    std::optional<Gen2::M1Result> m1; // day-140 flag check of the last calibration (needs a pack)
 
     // ---- worker
     QThread *worker = nullptr;
@@ -104,6 +109,7 @@ private:
     QLabel *playTimeWarn;
     QPushButton *start;
     QLabel *sessionLabel;
+    QLabel *packLabel;
 
     // calibrate
     QTableWidget *calPhases;
@@ -156,6 +162,7 @@ private:
     void exportSession();
     void openSession();
     void newSession();
+    void choosePack();
 
     // ---- helpers
     void run(const QString &name, std::function<void(const Gen2::Progress &, const Gen2::Cancel *)> work, std::function<void()> done);
@@ -173,6 +180,8 @@ private:
     bool load(const QString &path);
     QString basePath() const;
     void clearAfterOptions();
+    bool reloadPack(); // loads packDir for the current options / files / plan; false (and packProblem) when it can't be used
+    void applyPackPlans(); // plans 1 / 2 and their switch-rule grids from the pack for the hunt setup
 };
 
 #endif // CELEBI2_HPP

@@ -69,6 +69,8 @@ add_library(PokeFinderCore STATIC
     Enum/Shiny.hpp
     Gen2/CelebiCalibration.cpp
     Gen2/CelebiCalibration.hpp
+    Gen2/CelebiPack.cpp
+    Gen2/CelebiPack.hpp
     Gen2/CelebiPlan.cpp
     Gen2/CelebiPlan.hpp
     Gen2/CelebiSearch.cpp

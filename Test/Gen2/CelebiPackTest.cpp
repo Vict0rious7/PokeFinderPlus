@@ -1,0 +1,171 @@
+/*
+ * PokeFinderPlus: new file (see CelebiPackTest.hpp).
+ *
+ * Copyright (C) 2026 Vict0rious7. GPL-3.0-or-later (see LICENSE).
+ */
+
+#include "CelebiPackTest.hpp"
+#include <Core/Gen2/CelebiPack.hpp>
+#include <Core/Gen2/VcInputs.hpp>
+#include <QTemporaryDir>
+#include <QTest>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
+using namespace Gen2;
+using json = nlohmann::json;
+namespace fs = std::filesystem;
+
+namespace
+{
+    std::string sha1Of(const fs::path &p)
+    {
+        std::ifstream f(p, std::ios::binary);
+        Bytes b(std::istreambuf_iterator<char>(f), {});
+        return sha1Hex(b);
+    }
+
+    Visible standard()
+    {
+        Visible v;
+        v.textSpeed = TextSpeed::Fast;
+        v.stereo = false;
+        v.frame = 1;
+        return v;
+    }
+
+    /// A one-variant pack (r00) with a known core and pipeline; returns its manifest.
+    json makePack(const fs::path &dir)
+    {
+        fs::create_directories(dir / "r00");
+        json plan { { "lang", "fr" }, { "events", json::array({ json::array({ 0, 5, 1 }) }) },
+                    { "presses", json::array({ { { "earliest", 1350 }, { "final_min", 1351 } } }) }, { "final_min", 1351 } };
+        std::ofstream(dir / "r00" / "plan.json") << plan.dump();
+        GridCache cal, flag, sw;
+        Grid g;
+        g.X = 0;
+        g.D = 3;
+        g.dv.assign(343, 0x1234);
+        cal["g_1_0_02_+00"] = g;
+        flag["g_1_1_02_+00"] = g;
+        sw["f_0_00"] = g;
+        saveGrids((dir / "r00" / "cal.grids").string(), cal);
+        saveGrids((dir / "r00" / "flag.grids").string(), flag);
+        saveGrids((dir / "r00" / "switch_ke1_k0.grids").string(), sw);
+        json hit { { "d6", 0 }, { "dyes", -1 }, { "final", 2309 }, { "rtc", { 30, 30, 2, 117, 0 } }, { "enemy", "fb00000000002aaa" },
+                   { "F_ok", { 1, 2, 3 } }, { "s_ok", json::array() } };
+        json setups = json::array({ { { "kenji", 1 }, { "k", 0 }, { "status", "ok" }, { "D_search", 3 }, { "D_used", 3 }, { "chosen", "ranked" },
+                                      { "plans", { hit, hit } }, { "E3", { { "mean", 13.21 }, { "se", 0.18 }, { "median", 10 }, { "p90", 30 } } },
+                                      { "switch", "switch_ke1_k0.grids" } } });
+        std::ofstream(dir / "r00" / "setups.json") << setups.dump();
+        json files;
+        for (const char *f : { "plan.json", "cal.grids", "flag.grids", "setups.json", "switch_ke1_k0.grids" })
+        {
+            files[f] = sha1Of(dir / "r00" / f);
+        }
+        json m { { "format", PACK_FORMAT },
+                 { "lang", "fr" },
+                 { "rom_sha1", "abc" },
+                 { "core_hash", knownPackCores().front() },
+                 { "pipeline_hash", knownPackPipelines().front() },
+                 { "standard", { { "textspeed", "fast" }, { "sound", "mono" }, { "frame", 1 } } },
+                 { "variants", { { "r00", { { "files", files } } } } } };
+        std::ofstream(dir / "manifest.json") << m.dump();
+        return m;
+    }
+}
+
+void CelebiPackTest::loadAndRefuse()
+{
+    QTemporaryDir tmp;
+    fs::path dir = tmp.path().toStdString();
+    json m = makePack(dir);
+
+    auto [p, err] = loadPack(dir.string(), standard(), "abc");
+    QVERIFY2(p.has_value(), err.c_str());
+    QCOMPARE(p->variant, std::string("r00"));
+    QCOMPARE(p->cal.size(), std::size_t(1));
+    QCOMPARE(p->flag.size(), std::size_t(1));
+    QCOMPARE(p->plan.finalMin, 1351);
+    const PackSetup *s = p->setup(1, 0);
+    QVERIFY(s && s->plans.size() == 2 && s->plans[0].final == 2309 && s->e3 == 13.21);
+    QVERIFY(p->setup(2, 0) == nullptr);
+    QVERIFY(p->setup(3, 0) == nullptr); // Kenji class >= 2 reads the class-2 setup
+    QCOMPARE(p->switchGrids(*s).size(), std::size_t(1));
+    GridCache c;
+    QCOMPARE(seedCache(c, p->cal), 1);
+    QCOMPARE(seedCache(c, p->cal), 0);
+
+    auto refuse = [&](const json &mm, const std::string &rom, const Visible &v, const std::string &why) {
+        std::ofstream(dir / "manifest.json") << mm.dump();
+        auto [q, e] = loadPack(dir.string(), v, rom);
+        QVERIFY2(!q.has_value(), why.c_str());
+        QVERIFY2(e.find(why) != std::string::npos, e.c_str());
+    };
+    json bad = m;
+    bad["core_hash"] = "0000/0000";
+    refuse(bad, "abc", standard(), "core version");
+    bad = m;
+    bad["pipeline_hash"] = "ffff";
+    refuse(bad, "abc", standard(), "pipeline version");
+    refuse(m, "other", standard(), "another game");
+    Visible v7 = standard();
+    v7.frame = 7;
+    refuse(m, "abc", v7, "standard setup");
+    Visible sw = standard();
+    sw.swarm = true;
+    refuse(m, "abc", sw, "standard setup");
+    std::ofstream(dir / "manifest.json") << m.dump();
+    {
+        std::ofstream f(dir / "r00" / "cal.grids", std::ios::binary | std::ios::app);
+        f << 'x';
+    }
+    auto [q, e] = loadPack(dir.string(), standard(), "abc");
+    QVERIFY(!q.has_value());
+    QVERIFY2(e.find("damaged") != std::string::npos, e.c_str());
+}
+
+void CelebiPackTest::variants()
+{
+    json m { { "standard", { { "textspeed", "fast" }, { "sound", "mono" }, { "frame", 1 } } } };
+    Visible v = standard();
+    QCOMPARE(packVariant(m, v), std::string("r00"));
+    v.raikou = true;
+    QCOMPARE(packVariant(m, v), std::string("r01")); // Raikou only = Entei only
+    v.raikou = false;
+    v.entei = true;
+    QCOMPARE(packVariant(m, v), std::string("r01"));
+    v.raikou = true;
+    QCOMPARE(packVariant(m, v), std::string("r11"));
+    v.lass = false;
+    QCOMPARE(packVariant(m, v), std::string(""));
+}
+
+void CelebiPackTest::realPack()
+{
+    QString dir = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PACK");
+    if (dir.isEmpty())
+    {
+        QSKIP("POKEFINDERPLUS_GEN2_PACK not set");
+    }
+    for (auto [ra, en] : { std::pair { false, false }, std::pair { false, true }, std::pair { true, true } })
+    {
+        Visible v = standard();
+        v.raikou = ra;
+        v.entei = en;
+        auto [p, err] = loadPack(dir.toStdString(), v);
+        QVERIFY2(p.has_value(), err.c_str());
+        QCOMPARE(p->setups.size(), std::size_t(8));
+        QCOMPARE(p->cal.size(), std::size_t(2 * 4 * 4 * 81)); // Kenji x k x hours 00-03 x X
+        QCOMPARE(p->flag.size(), std::size_t(2 * 3 * 4 * 81)); // k 1-3
+        for (const auto &s : p->setups)
+        {
+            if (s.status == "ok")
+            {
+                QCOMPARE(s.plans.size(), std::size_t(2));
+                QCOMPARE(p->switchGrids(s).size(), std::size_t(600));
+            }
+        }
+    }
+}
