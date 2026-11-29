@@ -81,6 +81,8 @@ add_library(PokeFinderCore STATIC
     Gen2/CelebiTool.hpp
     Gen2/CrystalSave.cpp
     Gen2/CrystalSave.hpp
+    Gen2/TidTables.cpp
+    Gen2/TidTables.hpp
     Gen2/VcCore.cpp
     Gen2/VcCore.hpp
     Gen2/VcInputs.cpp
