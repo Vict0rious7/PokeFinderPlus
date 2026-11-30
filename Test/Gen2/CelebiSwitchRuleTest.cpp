@@ -6,6 +6,7 @@
 
 #include "CelebiSwitchRuleTest.hpp"
 #include <Core/Gen2/CelebiCalibration.hpp>
+#include <Core/Gen2/CelebiCarryCheck.hpp>
 #include <Core/Gen2/CelebiSwitchRule.hpp>
 #include <QTest>
 #include <Test/Gen2/Gen2TestFiles.hpp>
@@ -244,4 +245,60 @@ void CelebiSwitchRuleTest::retail()
         qInfo("retail %s: %zu/%zu attempts fit, P(r = 0) %.3f", rc["name"].get<std::string>().c_str(),
               static_cast<std::size_t>(std::count(fit.begin(), fit.end(), true)), fit.size(), post[2]);
     }
+}
+
+void CelebiSwitchRuleTest::carryCheck()
+{
+    // synthetic carry-check grids: class k's leaves all carry one DV per (k, F) (Attack DV 4k, F in Def / Speed / Special), so an
+    // attempt identifies its class; class 3 has no grids (as a class a pack couldn't compute)
+    auto dvOf = [](int k, int F) { return static_cast<std::uint16_t>((4 * k) << 12 | (F % 16) << 8 | (F / 16) << 4 | 5); };
+    GridCache g;
+    for (int k = 0; k < 3; k++)
+    {
+        for (int plan = 0; plan < 2; plan++)
+        {
+            for (int F = 0; F < 60; F++)
+            {
+                for (int X = -2; X <= 2; X++)
+                {
+                    Grid gr;
+                    gr.X = X;
+                    gr.D = K_D;
+                    gr.dv.assign(27, dvOf(k, F));
+                    g[carryGridKey(k, plan, F, X)] = gr;
+                }
+            }
+        }
+    }
+    QCOMPARE(carryGridKey(2, 1, 7, -1), std::string("c2_f_1_07_x-1"));
+    CarryModels m = carryModels(g, 3);
+    QVERIFY(m.m[0] && m.m[1] && m.m[2] && !m.m[3]);
+    HuntAttempt a;
+    a.plan = 1;
+    a.stats = dvStats(dvOf(2, 7));
+    std::vector<HuntAttempt> five(5, a);
+    // decided at attempt K_MIN + K_RUN - 1 = 5, not before
+    CarryEvidence e4 = carryFold(m, {}, std::vector<HuntAttempt>(five.begin(), five.begin() + 4));
+    QVERIFY(!carryDecision(e4));
+    CarryEvidence e5 = carryFold(m, {}, five);
+    QCOMPARE(carryDecision(e5).value_or(-1), 2);
+    QVERIFY(e5.posterior()[2] > K_THETA);
+    QCOMPARE(e5.posterior()[3], 0.0);
+    // the evidence carries over an epoch boundary (a re-save or a setup switch): 3 + 2 attempts decide as 5 do
+    CarryEvidence e3 = carryFold(m, {}, std::vector<HuntAttempt>(five.begin(), five.begin() + 3));
+    QCOMPARE(carryDecision(carryFold(m, e3, std::vector<HuntAttempt>(2, a))).value_or(-1), 2);
+    // one attempt that fits another class (a continue miss, a big press error) doesn't undo a clear lead: still decided at 5
+    std::vector<HuntAttempt> mixed = five;
+    mixed[3].stats = dvStats(dvOf(0, 7));
+    QCOMPARE(carryDecision(carryFold(m, {}, mixed)).value_or(-1), 2);
+    // attempts that fit no class move nothing: no decision
+    HuntAttempt none = a;
+    none.stats = dvStats(0xffff);
+    QVERIFY(!carryDecision(carryFold(m, {}, std::vector<HuntAttempt>(6, none))));
+    // JSON round trip (a class without a model: null)
+    CarryEvidence r = carryEvidenceFromJson(toJson(e5));
+    QCOMPARE(r.attempts, 5);
+    QCOMPARE(r.streakClass, 2);
+    QVERIFY(std::isinf(r.logev[3]));
+    QCOMPARE(carryDecision(r).value_or(-1), 2);
 }

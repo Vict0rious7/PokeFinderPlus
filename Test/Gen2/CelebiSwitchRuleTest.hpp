@@ -19,6 +19,7 @@ private slots:
     void errModels();
     void harnessSteps();
     void retail();
+    void carryCheck();
 };
 
 #endif // CELEBISWITCHRULETEST_HPP

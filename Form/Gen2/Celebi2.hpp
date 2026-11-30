@@ -24,6 +24,7 @@
 #define CELEBI2_HPP
 
 #include <Core/Gen2/CelebiSession.hpp>
+#include <Core/Gen2/CelebiCarryCheck.hpp>
 #include <Core/Gen2/CelebiPack.hpp>
 #include <Core/Gen2/CelebiTool.hpp>
 #include <QWidget>
@@ -86,6 +87,9 @@ private:
     std::optional<Gen2::Pack> pack; // loaded from packDir for the current options
     QString packProblem; // why the pack isn't used (empty when used or none chosen)
     std::optional<Gen2::M1Result> m1; // day-140 flag check of the last calibration (needs a pack)
+    Gen2::CarryEvidence carryBase; // carry-class evidence of the hunt epochs before the current one (saved)
+    std::optional<Gen2::CarryModels> carryModelsCache; // the current pack setup's carry-check models (not saved)
+    std::string carryModelsKey;
 
     // ---- worker
     QThread *worker = nullptr;
@@ -173,6 +177,10 @@ private:
     void refreshPlans();
     void refreshHunt();
     std::vector<Gen2::TimerRow> phasesOf(int which) const; // 0 calibration plan, 1 plan 1, 2 plan 2
+    const Gen2::CarryModels *carryModels(); // the current pack setup's carry-check models, or null (no pack / no carry-check file)
+    std::optional<Gen2::CarryEvidence> carryNow(); // carryBase + the current hunt epoch, or none without models
+    void carryEndEpoch(); // folds the current epoch into carryBase (before the hunt attempts are cleared)
+    bool carrySwitch(); // after a hunt attempt: moves to the decided carry class's pack setup; true if it did
     void updatePhases();
     nlohmann::json toJson() const;
     void fromJson(const nlohmann::json &j);

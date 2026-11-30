@@ -1020,6 +1020,77 @@ void Celebi2::applyPackPlans()
     saveGrids((basePath() + ".switch.grids").toStdString(), switchCache);
 }
 
+const CarryModels *Celebi2::carryModels()
+{
+    if (!setup || !reloadPack())
+    {
+        return nullptr;
+    }
+    const PackSetup *s = pack->setup(setup->kenji, setup->k);
+    if (!s || s->status != "ok" || s->kcheckFile.empty())
+    {
+        return nullptr;
+    }
+    std::string key = pack->variant + "/" + s->kcheckFile;
+    if (carryModelsKey != key)
+    {
+        carryModelsCache = Gen2::carryModels(pack->kcheckGrids(*s), accuracy);
+        carryModelsKey = key;
+    }
+    return &*carryModelsCache;
+}
+
+std::optional<CarryEvidence> Celebi2::carryNow()
+{
+    const CarryModels *m = carryModels();
+    if (!m)
+    {
+        return std::nullopt;
+    }
+    return carryFold(*m, carryBase, huntAttempts);
+}
+
+void Celebi2::carryEndEpoch()
+{
+    if (auto e = carryNow())
+    {
+        carryBase = *e;
+    }
+}
+
+bool Celebi2::carrySwitch()
+{
+    auto e = carryNow();
+    auto d = e ? carryDecision(*e) : std::nullopt;
+    if (!d || !setup || *d == setup->k || !pack || !pack->setup(setup->kenji, *d) || pack->setup(setup->kenji, *d)->status != "ok")
+    {
+        return false;
+    }
+    int from = setup->k;
+    json hunt = json::array();
+    for (const auto &a : huntAttempts)
+    {
+        hunt.push_back(Gen2::toJson(a));
+    }
+    auto p = e->posterior();
+    history.push_back({ { "event", "carry-class switch" }, { "from_k", from }, { "to_k", *d }, { "posterior", p }, { "attempts", hunt } });
+    session.log.push_back({ { "event", "carry-class switch" }, { "from_k", from }, { "to_k", *d } });
+    carryBase = *e; // the evidence is about the player, whatever the plans: it carries over
+    huntAttempts.clear(); // the timer moves stay (they're about the timer offset, not the carry class)
+    session.kPlan = *d;
+    setup = huntSetup(visible, setup->kenji, *d, setup->hour, setup->minute);
+    applyPackPlans();
+    save();
+    QMessageBox::information(this, tr("Carry class"),
+                             tr("Your hunt attempts fit carry class %1, not %2 (probability %3). The tool has switched to the plans for "
+                                "carry class %1: check the Plans tab for the new phases of plans 1 and 2, and hunt plan 1. Your "
+                                "attempts so far are kept in the session history.")
+                                 .arg(*d)
+                                 .arg(from)
+                                 .arg(p[*d], 0, 'f', 3));
+    return true;
+}
+
 void Celebi2::newCalRound()
 {
     if (busy())
@@ -1146,6 +1217,10 @@ void Celebi2::addHuntAttempt()
         QMessageBox::information(this, tr("Shiny!"),
                                  tr("These stats are a shiny Celebi's. Congratulations! Save the game now."));
     }
+    else
+    {
+        carrySwitch();
+    }
     save();
     refresh();
 }
@@ -1194,6 +1269,7 @@ void Celebi2::resave()
         hunt.push_back(Gen2::toJson(a));
     }
     history.push_back({ { "event", "hunt before re-save" }, { "attempts", hunt } });
+    carryEndEpoch(); // the carry class doesn't change at a re-save: its evidence carries over
     huntAttempts.clear();
     huntMoved->setValue(0);
     auto lines = resaveStep(session);
@@ -1270,6 +1346,7 @@ void Celebi2::recalibrate()
     int moved = huntAttempts.empty() ? 0 : huntAttempts.back().timerMoved;
     timerMs += ms + framesToMs(moved);
     timerMsBox->setValue(timerMs);
+    carryEndEpoch();
     huntAttempts.clear();
     huntMoved->setValue(0);
     calAttempts.clear();
@@ -1437,6 +1514,7 @@ json Celebi2::toJson() const
         hunt.push_back(Gen2::toJson(a));
     }
     j["hunt_attempts"] = hunt;
+    j["carry_evidence"] = Gen2::toJson(carryBase);
     j["history"] = history;
     if (!packDir.isEmpty())
     {
@@ -1477,6 +1555,9 @@ void Celebi2::fromJson(const json &j)
     {
         huntAttempts.push_back(huntAttemptFromJson(a));
     }
+    carryBase = carryEvidenceFromJson(j.value("carry_evidence", json::object()));
+    carryModelsCache.reset();
+    carryModelsKey.clear();
     history = j.value("history", json::array());
     setup.reset();
     if (j.contains("setup"))
@@ -1663,6 +1744,7 @@ void Celebi2::newSession()
     sessionPath = p;
     calAttempts.clear();
     huntAttempts.clear();
+    carryBase = {};
     history = json::array();
     session = Session();
     clearAfterOptions();
@@ -2000,6 +2082,17 @@ void Celebi2::refreshHunt()
         {
             p << QString::fromUtf8(RESAVE_HINT);
         }
+    }
+    if (auto e = carryNow(); e && e->attempts > 0 && setup)
+    {
+        auto pr = e->posterior();
+        int best = static_cast<int>(std::max_element(pr.begin(), pr.end()) - pr.begin());
+        p << (best == setup->k && pr[best] > K_THETA
+                  ? tr("Carry-class check: your attempts fit carry class %1, the one you're hunting (probability %2).").arg(best).arg(pr[best], 0, 'f', 3)
+                  : tr("Carry-class check: not settled yet (most likely class %1, probability %2; you're hunting class %3).")
+                        .arg(best)
+                        .arg(pr[best], 0, 'f', 2)
+                        .arg(setup->k));
     }
     huntText->setHtml(p.join("<br><br>"));
 }

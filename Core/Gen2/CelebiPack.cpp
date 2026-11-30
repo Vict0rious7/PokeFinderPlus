@@ -78,6 +78,11 @@ namespace Gen2
         return s.switchFile.empty() ? GridCache {} : loadGrids((std::filesystem::path(dir) / variant / s.switchFile).string());
     }
 
+    GridCache Pack::kcheckGrids(const PackSetup &s) const
+    {
+        return s.kcheckFile.empty() ? GridCache {} : loadGrids((std::filesystem::path(dir) / variant / s.kcheckFile).string());
+    }
+
     std::string packVariant(const json &manifest, const Visible &v)
     {
         const json &st = manifest.value("standard", json::object());
@@ -196,6 +201,7 @@ namespace Gen2
                     x.e3p90 = s["E3"].value("p90", 0.0);
                 }
                 x.switchFile = s.value("switch", "");
+                x.kcheckFile = s.value("kcheck", "");
                 p.setups.push_back(std::move(x));
             }
         }

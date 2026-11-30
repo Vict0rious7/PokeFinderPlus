@@ -37,6 +37,7 @@ namespace Gen2
         std::vector<Hit> plans; // plan 1, plan 2 (fewer when status != "ok")
         double e3 = 0, e3se = 0, e3median = 0, e3p90 = 0; // effort per player (attempts + 3 x re-saves), P1 law
         std::string switchFile; // switch-rule grids of the two plans (G2GRID), relative to the variant dir
+        std::string kcheckFile; // carry-check grids of the two plans (CelebiCarryCheck), relative to the variant dir; empty = none
     };
 
     struct Pack
@@ -48,6 +49,7 @@ namespace Gen2
         std::vector<PackSetup> setups;
         const PackSetup *setup(int kenji, int k) const;
         GridCache switchGrids(const PackSetup &s) const;
+        GridCache kcheckGrids(const PackSetup &s) const; // empty when the pack has none for this setup
     };
 
     /// The pack variant for these visible values: "r00" (no roamers), "r01" (Entei only), "r10" (Raikou only), "r11" (both);
