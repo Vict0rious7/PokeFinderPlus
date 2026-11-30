@@ -106,7 +106,9 @@ namespace Gen2
 
     json toJson(const Visible &v)
     {
-        return { { "textspeed", speedName(v.textSpeed) }, { "sound", v.stereo ? "stereo" : "mono" }, { "frame", v.frame },
+        return { { "textspeed", speedName(v.textSpeed) },
+                 { "sound", v.stereo ? "stereo" : "mono" },
+                 { "frame", v.frame },
                  { "raikou", v.raikou },
                  { "entei", v.entei },
                  { "lass", v.lass },
@@ -238,6 +240,25 @@ namespace Gen2
         return n;
     }
 
+    std::optional<int> noMinuteCarryFrom(const CalOutcome &r, const std::vector<Attempt> &attempts)
+    {
+        const auto &ks = r.verdict.best.carries;
+        if (attempts.empty() || ks.empty() || *std::max_element(ks.begin(), ks.end()) > 1)
+        {
+            return std::nullopt;
+        }
+        int best = 60;
+        for (std::size_t i = 0; i < attempts.size(); i++)
+        {
+            int m = hm(attempts[i].ingame) % 60;
+            bool cs = i < r.carries.size() && !r.carries[i].empty() && !r.carries[i].contains(0)
+                ? true
+                : r.carries.empty() && std::find(ks.begin(), ks.end(), 0) == ks.end();
+            best = std::min(best, m + (cs ? 0 : 1));
+        }
+        return std::min(best, 59);
+    }
+
     CalOutcome calibrate(const RomPtr &rom, const Plan &p, const Visible &v, const std::vector<Attempt> &attempts, int accuracy,
                          std::optional<int> timerMs, GridCache &cache, int threads, const Progress &progress, const Cancel *cancel)
     {
@@ -336,8 +357,8 @@ namespace Gen2
 
     json toJson(const Hit &h)
     {
-        return { { "d6", h.d6 }, { "dyes", h.dyes }, { "final", h.final }, { "rtc", h.rtc }, { "enemy", hex(h.enemy) }, { "F_ok", h.fOk },
-                 { "s_ok", h.sOk } };
+        return { { "d6", h.d6 },    { "dyes", h.dyes }, { "final", h.final }, { "rtc", h.rtc }, { "enemy", hex(h.enemy) },
+                 { "F_ok", h.fOk }, { "s_ok", h.sOk } };
     }
 
     Hit hitFromJson(const json &j)

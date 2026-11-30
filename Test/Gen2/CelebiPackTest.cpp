@@ -6,6 +6,7 @@
 
 #include "CelebiPackTest.hpp"
 #include <Core/Gen2/CelebiPack.hpp>
+#include <Core/Gen2/CelebiTool.hpp>
 #include <Core/Gen2/VcInputs.hpp>
 #include <QTemporaryDir>
 #include <QTest>
@@ -39,8 +40,10 @@ namespace
     json makePack(const fs::path &dir)
     {
         fs::create_directories(dir / "r00");
-        json plan { { "lang", "fr" }, { "events", json::array({ json::array({ 0, 5, 1 }) }) },
-                    { "presses", json::array({ { { "earliest", 1350 }, { "final_min", 1351 } } }) }, { "final_min", 1351 } };
+        json plan { { "lang", "fr" },
+                    { "events", json::array({ json::array({ 0, 5, 1 }) }) },
+                    { "presses", json::array({ { { "earliest", 1350 }, { "final_min", 1351 } } }) },
+                    { "final_min", 1351 } };
         std::ofstream(dir / "r00" / "plan.json") << plan.dump();
         GridCache cal, flag, sw;
         Grid g;
@@ -53,10 +56,21 @@ namespace
         saveGrids((dir / "r00" / "cal.grids").string(), cal);
         saveGrids((dir / "r00" / "flag.grids").string(), flag);
         saveGrids((dir / "r00" / "switch_ke1_k0.grids").string(), sw);
-        json hit { { "d6", 0 }, { "dyes", -1 }, { "final", 2309 }, { "rtc", { 30, 30, 2, 117, 0 } }, { "enemy", "fb00000000002aaa" },
-                   { "F_ok", { 1, 2, 3 } }, { "s_ok", json::array() } };
-        json setups = json::array({ { { "kenji", 1 }, { "k", 0 }, { "status", "ok" }, { "D_search", 3 }, { "D_used", 3 }, { "chosen", "ranked" },
-                                      { "plans", { hit, hit } }, { "E3", { { "mean", 13.21 }, { "se", 0.18 }, { "median", 10 }, { "p90", 30 } } },
+        json hit { { "d6", 0 },
+                   { "dyes", -1 },
+                   { "final", 2309 },
+                   { "rtc", { 30, 30, 2, 117, 0 } },
+                   { "enemy", "fb00000000002aaa" },
+                   { "F_ok", { 1, 2, 3 } },
+                   { "s_ok", json::array() } };
+        json setups = json::array({ { { "kenji", 1 },
+                                      { "k", 0 },
+                                      { "status", "ok" },
+                                      { "D_search", 3 },
+                                      { "D_used", 3 },
+                                      { "chosen", "ranked" },
+                                      { "plans", { hit, hit } },
+                                      { "E3", { { "mean", 13.21 }, { "se", 0.18 }, { "median", 10 }, { "p90", 30 } } },
                                       { "switch", "switch_ke1_k0.grids" } } });
         std::ofstream(dir / "r00" / "setups.json") << setups.dump();
         json files;
@@ -209,4 +223,107 @@ void CelebiPackTest::realPack()
             QVERIFY(!loadPack(dir, v, other).first.has_value());
         }
     }
+}
+
+void CelebiPackTest::phasesTable()
+{
+    // The no-ROM path takes the PokeTimerPlus phases of a pack's plans from a table made here with the title ROM.
+    QString dirs = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PACK");
+    QString roms = qEnvironmentVariable("POKEFINDERPLUS_GBC_ROMS");
+    if (dirs.isEmpty() || roms.isEmpty())
+    {
+        QSKIP("POKEFINDERPLUS_GEN2_PACK / POKEFINDERPLUS_GBC_ROMS not set");
+    }
+    json table = json::object();
+    int checked = 0;
+    for (const QString &d : dirs.split(':', Qt::SkipEmptyParts))
+    {
+        std::string dir = d.toStdString();
+        std::ifstream mf(fs::path(dir) / "manifest.json");
+        json manifest = json::parse(mf);
+        std::string lang = manifest["lang"], want = manifest["rom_sha1"];
+        RomPtr rom;
+        for (const QString &r : roms.split(':', Qt::SkipEmptyParts))
+        {
+            std::error_code ec;
+            for (const auto &e : fs::recursive_directory_iterator(r.toStdString(), ec))
+            {
+                if (!rom && e.is_regular_file() && e.file_size() >= 0x100000 && e.file_size() <= 0x200000)
+                {
+                    std::ifstream f(e.path(), std::ios::binary);
+                    auto b = std::make_shared<const Bytes>(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+                    if (sha1Hex(*b) == want)
+                    {
+                        rom = b;
+                    }
+                }
+            }
+        }
+        if (!rom)
+        {
+            QSKIP(("no ROM with the pack's SHA-1 for " + lang).c_str());
+        }
+        auto rowsJson = [](const std::vector<TimerRow> &rows) {
+            json a = json::array();
+            for (const auto &r : rows)
+            {
+                a.push_back({ r.press, r.vbc, r.gbFrame });
+            }
+            return a;
+        };
+        for (const auto &[var, vj] : manifest["variants"].items())
+        {
+            Visible v = standard();
+            v.frame = manifest["standard"].value("frame", 1);
+            v.raikou = vj["raikou"].get<bool>();
+            v.entei = vj["entei"].get<bool>();
+            auto [p, err] = loadPack(dir, v, want);
+            QVERIFY2(p.has_value(), err.c_str());
+            json &t = table[lang][var];
+            t["cal"] = rowsJson(timer(rom, toolSave(v, 2), p->plan, 0, 0, CAL_FINAL));
+            for (const auto &s : p->setups)
+            {
+                for (std::size_t i = 0; i < s.plans.size(); i++)
+                {
+                    const Hit &h = s.plans[i];
+                    json rows;
+                    for (int hour = 0; hour < 4; hour++)
+                    {
+                        HuntSetup hs;
+                        try
+                        {
+                            hs = huntSetup(v, s.kenji, s.k, hour, 30);
+                        } catch (const std::runtime_error &)
+                        {
+                            continue; // this carry class can't occur at this hour (k 2 at 00)
+                        }
+                        json r = rowsJson(timer(rom, hs.sram, p->plan, h.d6, h.dyes, h.final));
+                        if (rows.is_null())
+                        {
+                            rows = r;
+                        }
+                        QVERIFY2(r == rows, "phases differ between in-game hours"); // one entry per plan for the night block
+                    }
+                    t["ke" + std::to_string(s.kenji) + "_k" + std::to_string(s.k)][std::to_string(i + 1)]
+                        = { { "d6", h.d6 }, { "dyes", h.dyes }, { "final", h.final }, { "rows", rows } };
+                    checked++;
+                }
+            }
+        }
+    }
+    QString out = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PHASES_OUT");
+    if (!out.isEmpty())
+    {
+        std::ofstream(out.toStdString()) << table.dump(1) << "\n";
+        qInfo("wrote %d plan phase lists to %s", checked, qPrintable(out));
+        return;
+    }
+    std::ifstream f(fs::path(__FILE__).parent_path() / "../../Core/Resources/Gen2/celebi_phases.json");
+    QVERIFY2(f.good(), "Core/Resources/Gen2/celebi_phases.json not found");
+    json shipped = json::parse(f);
+    for (const auto &[lang, lj] : table.items())
+    {
+        QVERIFY2(shipped.contains(lang) && shipped[lang] == lj, ("shipped phases table differs for " + lang).c_str());
+    }
+    qInfo("phases table: %d plan phase lists identical to timer() on the title ROM", checked);
 }

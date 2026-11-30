@@ -18,8 +18,8 @@
  *
  * PokeFinderPlus: new file. The Celebi tool's flow for the Gen 2 window, as the prototype's CLI chains it
  * (celebi_tool.py v0.6: makesave, plan, timer, calibrate, fsearch + pick, switchrule, resave): the shipped save template,
- * the player's game files (a .gbc ROM or a decrypted CIA), calibration with cached grids, the plans for the calibrated class, the switch-rule grids and
- * the hunt advice. Long steps take a progress callback and a cancel flag; finished grids are kept so a step resumes.
+ * the player's game files (a .gbc ROM or a decrypted CIA), calibration with cached grids, the plans for the calibrated class, the
+ * switch-rule grids and the hunt advice. Long steps take a progress callback and a cancel flag; finished grids are kept so a step resumes.
  */
 
 #ifndef CELEBITOOL_HPP
@@ -112,6 +112,10 @@ namespace Gen2
         std::vector<std::set<int>> carries; // per attempt: carry counts explaining it (with the band check)
         int hour = 20, minute = 30; // in-game hour of most attempts, lower-median minute of that hour
     };
+    /// PokeFinderPlus: when the calibration found no minute carry (fit carry set within {0, 1}), the earliest in-game minute of
+    /// each hour with no minute carry either: an attempt at minute m without one bounds the save's minute offset Om <= m - c_s,
+    /// so any minute >= m - c_s + 1 has none (c_s: the attempt's seconds carry; unknown counts as 0). Empty when a carry was found.
+    std::optional<int> noMinuteCarryFrom(const CalOutcome &r, const std::vector<Attempt> &attempts);
     /// Jobs still to compute for these attempts (the cache holds the rest).
     int calibrationTodo(const Plan &p, const Visible &v, const std::vector<Attempt> &attempts, int accuracy, const GridCache &cache);
     CalOutcome calibrate(const RomPtr &rom, const Plan &p, const Visible &v, const std::vector<Attempt> &attempts, int accuracy,

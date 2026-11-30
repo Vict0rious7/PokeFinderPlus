@@ -21,6 +21,7 @@ private slots:
     void roundTrips();
     void plansFromTemplate();
     void calibrationEndToEnd();
+    void noMinuteCarryBound();
 };
 
 #endif // CELEBITOOLTEST_HPP

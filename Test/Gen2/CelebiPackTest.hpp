@@ -1,7 +1,9 @@
 /*
  * PokeFinderPlus: new file. Checks Core/Gen2/CelebiPack: the loader accepts a pack of a known core and pipeline version and
  * refuses an unknown core, an unknown pipeline, a damaged file, another ROM and non-standard options (ROM-free, synthetic
- * pack); with POKEFINDERPLUS_GEN2_PACK=<pack dir> also the real pack (all variants load, every setup has its switch grids).
+ * pack); with POKEFINDERPLUS_GEN2_PACK=<pack dir> also the real pack (all variants load, every setup has its switch grids),
+ * and with the title ROM the no-ROM phases table (Core/Resources/Gen2/celebi_phases.json) = the phases timer() computes.
+ * POKEFINDERPLUS_GEN2_PHASES_OUT=<file> writes the table instead of checking it.
  *
  * Copyright (C) 2026 Vict0rious7. GPL-3.0-or-later (see LICENSE).
  */
@@ -18,6 +20,7 @@ private slots:
     void loadAndRefuse();
     void variants();
     void realPack();
+    void phasesTable();
 };
 
 #endif // CELEBIPACKTEST_HPP

@@ -23,9 +23,9 @@
 #ifndef CELEBI2_HPP
 #define CELEBI2_HPP
 
-#include <Core/Gen2/CelebiSession.hpp>
 #include <Core/Gen2/CelebiCarryCheck.hpp>
 #include <Core/Gen2/CelebiPack.hpp>
+#include <Core/Gen2/CelebiSession.hpp>
 #include <Core/Gen2/CelebiTool.hpp>
 #include <QWidget>
 #include <array>
@@ -108,7 +108,9 @@ private:
     QComboBox *languageBox;
     QComboBox *textSpeed, *sound, *accuracyBox;
     QSpinBox *frame, *timerMsBox;
-    QCheckBox *raikou, *entei, *lass, *swarm;
+    QComboBox *roamers; // PokeFinderPlus: 0 / 1 / 2 roaming (1 = the packs' one-roamer variant, Entei only)
+    QCheckBox *swarm;
+    QLabel *packStandard; // the pack's fixed settings, shown instead of asking for them
     QLineEdit *playTimeEdit;
     QLabel *playTimeWarn;
     QPushButton *start;
@@ -176,7 +178,9 @@ private:
     void refreshCal();
     void refreshPlans();
     void refreshHunt();
-    std::vector<Gen2::TimerRow> phasesOf(int which) const; // 0 calibration plan, 1 plan 1, 2 plan 2
+    std::vector<Gen2::TimerRow> phasesOf(int which) const;
+    std::string gameLang() const; // the ROM's language, or the language chosen for a pack with no ROM
+    void applyPackStandard(); // a pack folder chosen: its fixed options in the widgets, locked // 0 calibration plan, 1 plan 1, 2 plan 2
     const Gen2::CarryModels *carryModels(); // the current pack setup's carry-check models, or null (no pack / no carry-check file)
     std::optional<Gen2::CarryEvidence> carryNow(); // carryBase + the current hunt epoch, or none without models
     void carryEndEpoch(); // folds the current epoch into carryBase (before the hunt attempts are cleared)

@@ -110,8 +110,8 @@ namespace
     QTableWidget *phaseTable()
     {
         auto *t = new QTableWidget(0, 4);
-        t->setHorizontalHeaderLabels({ QObject::tr("Press"), QObject::tr("Phase (frames)"), QObject::tr("Beep at frame"),
-                                       QObject::tr("GB frame read") });
+        t->setHorizontalHeaderLabels(
+            { QObject::tr("Press"), QObject::tr("Phase (frames)"), QObject::tr("Beep at frame"), QObject::tr("GB frame read") });
         t->verticalHeader()->setVisible(false);
         t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         t->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -130,8 +130,7 @@ namespace
             {
                 press = QObject::tr("Info box A (hold through the map load)");
             }
-            QStringList cells = { press, QString::number(r.phase), QString::number(r.beep),
-                                  QString::number(r.gbFrame) };
+            QStringList cells = { press, QString::number(r.phase), QString::number(r.beep), QString::number(r.gbFrame) };
             for (int c = 0; c < 4; c++)
             {
                 t->setItem(i, c, new QTableWidgetItem(cells[c]));
@@ -149,9 +148,7 @@ namespace
 }
 
 Celebi2::Celebi2(QWidget *parent) :
-    QWidget(parent),
-    progressDone(std::make_shared<std::atomic<int>>(0)),
-    progressTotal(std::make_shared<std::atomic<int>>(0))
+    QWidget(parent), progressDone(std::make_shared<std::atomic<int>>(0)), progressTotal(std::make_shared<std::atomic<int>>(0))
 {
     setAttribute(Qt::WA_QuitOnClose, false);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -313,11 +310,12 @@ QWidget *Celebi2::setupTab()
     sound->addItem(tr("Stereo"), "stereo");
     frame = new QSpinBox;
     frame->setRange(1, 8);
-    raikou = new QCheckBox(tr("Raikou is still roaming"));
-    entei = new QCheckBox(tr("Entei is still roaming"));
-    swarm = new QCheckBox(tr("A swarm today (Dunsparce or Yanma phone call)"));
-    lass = new QCheckBox(tr("The Lass stands left of the shrine"));
-    lass->setChecked(true);
+    roamers = new QComboBox; // PokeFinderPlus
+    roamers->addItem("0", 0);
+    roamers->addItem("1", 1);
+    roamers->addItem("2", 2);
+    swarm = new QCheckBox(tr("Swarm"));
+    packStandard = new QLabel;
     playTimeEdit = new QLineEdit;
     playTimeEdit->setPlaceholderText(tr("h:mm, e.g. 42:17"));
     playTimeWarn = new QLabel;
@@ -331,10 +329,9 @@ QWidget *Celebi2::setupTab()
     form->addRow(tr("Text speed (Options)"), textSpeed);
     form->addRow(tr("Sound (Options)"), sound);
     form->addRow(tr("Frame (Options)"), frame);
-    form->addRow(raikou);
-    form->addRow(entei);
+    form->addRow(tr("Roaming Beasts"), roamers);
     form->addRow(swarm);
-    form->addRow(lass);
+    form->addRow(packStandard);
     form->addRow(tr("Play time (CONTINUE box)"), playTimeEdit);
     form->addRow(playTimeWarn);
     v->addWidget(opts);
@@ -708,6 +705,10 @@ bool Celebi2::readFiles(const QString &kind, const QStringList &paths, QString &
 
 QString Celebi2::filesProblem() const
 {
+    if (!files && !packDir.isEmpty())
+    {
+        return chosenLang.isEmpty() ? tr("Choose the language of your title.") : QString(); // no ROM: the pack serves everything
+    }
     if (!files)
     {
         return tr("Choose your ROM first.");
@@ -737,10 +738,11 @@ void Celebi2::readOptions()
                                                                          : TextSpeed::Fast;
     visible.stereo = sound->currentData().toString() == "stereo";
     visible.frame = frame->value();
-    visible.raikou = raikou->isChecked();
-    visible.entei = entei->isChecked();
+    int nr = roamers->currentData().toInt(); // 1 = the one-roamer variant (Raikou only = Entei only for plans)
+    visible.raikou = nr == 2;
+    visible.entei = nr >= 1;
     visible.swarm = swarm->isChecked();
-    visible.lass = lass->isChecked();
+    visible.lass = true; // absent only on edited saves
     accuracy = accuracyBox->currentData().toInt();
     timerMs = timerMsBox->value();
     playTime = playTimeEdit->text().trimmed();
@@ -794,6 +796,27 @@ void Celebi2::startSession()
     if (changed)
     {
         clearAfterOptions();
+    }
+    if (!files) // PokeFinderPlus: no ROM, the pack's plan
+    {
+        if (!reloadPack() || pack->lang != chosenLang.toStdString())
+        {
+            QMessageBox::information(this, tr("Setup"),
+                                     pack ? tr("The pack isn't for this language.") : tr("This pack can't be used: %1.").arg(packProblem));
+            pack.reset();
+            return;
+        }
+        plan = pack->plan;
+        plan->lang = pack->lang;
+        seedCache(calCache, pack->cal);
+        updatePhases();
+        session.lang = pack->lang;
+        session.accuracy = accuracy;
+        session.timerMs = timerMs;
+        save();
+        refresh();
+        tabs->setCurrentIndex(calResult && calResult->state == CalState::Accepted ? 2 : 1);
+        return;
     }
     RomPtr rom = files->rom;
     Visible vis = visible;
@@ -872,7 +895,7 @@ void Celebi2::removeCalAttempt()
 
 void Celebi2::runCalibration()
 {
-    if (busy() || !plan || !files)
+    if (busy() || !plan || (!files && packDir.isEmpty()))
     {
         return;
     }
@@ -881,7 +904,7 @@ void Celebi2::runCalibration()
         QMessageBox::information(this, tr("Calibration"), tr("At least %1 attempts.").arg(MIN_ATT));
         return;
     }
-    RomPtr rom = files->rom;
+    RomPtr rom = files ? files->rom : nullptr;
     Plan p = *plan;
     Visible vis = visible;
     auto att = calAttempts;
@@ -890,6 +913,13 @@ void Celebi2::runCalibration()
     if (reloadPack())
     {
         seedCache(calCache, pack->cal); // same keys and bytes the tool would compute (packs: runs/t31 G1)
+    }
+    if (!files && (!pack || calibrationTodo(p, vis, att, acc, calCache) > 0)) // PokeFinderPlus: no ROM, never compute
+    {
+        QMessageBox::information(this, tr("Calibration"),
+                                 pack ? tr("Make the attempts at in-game 00:00–03:59.")
+                                      : tr("This pack can't be used: %1.").arg(packProblem));
+        return;
     }
     auto cache = std::make_shared<GridCache>(calCache);
     auto result = std::make_shared<CalOutcome>();
@@ -917,13 +947,12 @@ void Celebi2::runCalibration()
                 try
                 {
                     h = huntSetup(visible, r.verdict.best.kenji, k, r.hour, r.minute);
-                }
-                catch (const std::exception &e)
+                } catch (const std::exception &e)
                 {
                     QMessageBox::warning(this, tr("Calibration"), QString::fromStdString(e.what()));
                     return;
                 }
-                sessionAfterCalibration(session, r.verdict, r.band, static_cast<int>(calAttempts.size()), timerMs, accuracy, files->lang());
+                sessionAfterCalibration(session, r.verdict, r.band, static_cast<int>(calAttempts.size()), timerMs, accuracy, gameLang());
                 if (!setup || setup->kenji != h.kenji || setup->k != h.k || setup->hour != h.hour)
                 {
                     fsDone.clear();
@@ -953,6 +982,14 @@ void Celebi2::choosePack()
         return;
     }
     packDir = dir;
+    pack.reset();
+    applyPackStandard();
+    if (!files) // no ROM: the pack is checked at Start, with the options it fixes
+    {
+        save();
+        refresh();
+        return;
+    }
     if (!reloadPack())
     {
         QMessageBox::warning(this, tr("Standard-setup pack"), tr("This pack can't be used: %1.").arg(packProblem));
@@ -1127,8 +1164,19 @@ void Celebi2::newCalRound()
 
 void Celebi2::runPlanSearch()
 {
-    if (busy() || !plan || !setup || !files)
+    if (busy() || !plan || !setup)
     {
+        return;
+    }
+    if (!files) // PokeFinderPlus: no ROM, plans 1 / 2 and their grids only from the pack
+    {
+        applyPackPlans();
+        updatePhases();
+        refresh();
+        if (!plan1 || !plan2 || switchTodo(accuracy, switchCache) > 0)
+        {
+            QMessageBox::information(this, tr("Plans"), tr("The pack has no plans for this setup. Choose your ROM to search them."));
+        }
         return;
     }
     if (fsStopped)
@@ -1142,8 +1190,7 @@ void Celebi2::runPlanSearch()
     auto done = std::make_shared<std::map<std::string, std::vector<Hit>>>(fsDone);
     auto result = std::make_shared<FsearchResult>();
     run(
-        tr("Searching plans 1 and 2"),
-        [=](const Progress &pr, const Cancel *c) { *result = planSearch(rom, p, h, *done, 0, pr, c); },
+        tr("Searching plans 1 and 2"), [=](const Progress &pr, const Cancel *c) { *result = planSearch(rom, p, h, *done, 0, pr, c); },
         [this, result] {
             for (const auto &[k, v] : result->jobs)
             {
@@ -1172,8 +1219,13 @@ void Celebi2::runPlanSearch()
 
 void Celebi2::runSwitchGrids()
 {
-    if (busy() || !plan || !setup || !plan1 || !plan2 || !files)
+    if (busy() || !plan || !setup || !plan1 || !plan2)
     {
+        return;
+    }
+    if (!files)
+    {
+        runPlanSearch(); // the pack's grids, or a message
         return;
     }
     RomPtr rom = files->rom;
@@ -1204,7 +1256,8 @@ void Celebi2::addHuntAttempt()
     a.timerMoved = huntMoved->value();
     if (impossibleStats(a.stats))
     {
-        QMessageBox::information(this, tr("Hunt"), tr("No level 30 Celebi has these stats: check them (HP / Atk / Def / SpA / SpD / Spe)."));
+        QMessageBox::information(this, tr("Hunt"),
+                                 tr("No level 30 Celebi has these stats: check them (HP / Atk / Def / SpA / SpD / Spe)."));
         return;
     }
     huntAttempts.push_back(a);
@@ -1214,8 +1267,7 @@ void Celebi2::addHuntAttempt()
     }
     if (shinyStats(a.stats))
     {
-        QMessageBox::information(this, tr("Shiny!"),
-                                 tr("These stats are a shiny Celebi's. Congratulations! Save the game now."));
+        QMessageBox::information(this, tr("Shiny!"), tr("These stats are a shiny Celebi's. Congratulations! Save the game now."));
     }
     else
     {
@@ -1283,6 +1335,7 @@ void Celebi2::resave()
     {
         // class 1 -> class >= 2: re-plan, no new attempts, timer unchanged
         setup = huntSetup(visible, *session.kenjiClass, setup->k, setup->hour, setup->minute);
+        applyPackPlans(); // PokeFinderPlus: with a pack, plans 1 / 2 of the new class at once
         lines.back() = tr("Your save is now Kenji class ≥2: no new calibration attempts and no timer change. Go to Plans and click "
                           "\"Find plans 1 and 2\" again.")
                            .toStdString();
@@ -1360,6 +1413,42 @@ void Celebi2::recalibrate()
 
 // ====================================================================== PokeTimerPlus
 
+std::string Celebi2::gameLang() const
+{
+    return files ? files->lang() : chosenLang.toStdString();
+}
+
+void Celebi2::applyPackStandard()
+{
+    json m;
+    if (!packDir.isEmpty())
+    {
+        std::ifstream f((packDir + "/manifest.json").toStdString());
+        m = json::parse(f, nullptr, false);
+    }
+    bool fixed = m.is_object() && m.contains("standard");
+    for (QWidget *w : std::initializer_list<QWidget *> { textSpeed, sound, frame, swarm, languageBox })
+    {
+        w->setEnabled(!fixed);
+    }
+    swarm->setVisible(!fixed);
+    packStandard->setVisible(fixed);
+    if (!fixed)
+    {
+        return;
+    }
+    const json &st = m["standard"];
+    textSpeed->setCurrentIndex(std::max(0, textSpeed->findData(QString::fromStdString(st.value("textspeed", "fast")))));
+    sound->setCurrentIndex(st.value("sound", "mono") == "stereo" ? 1 : 0);
+    frame->setValue(st.value("frame", 1));
+    swarm->setChecked(false);
+    QString lang = QString::fromStdString(m.value("lang", ""));
+    languageBox->setCurrentIndex(std::max(0, languageBox->findData(lang))); // sets chosenLang
+    packStandard->setText(tr("%1 · %2 · %3 · Frame %4 · Attempts at 00:00–03:59")
+                              .arg(QString::fromStdString(languageName(lang.toStdString())), textSpeed->currentText(), sound->currentText())
+                              .arg(frame->value()));
+}
+
 void Celebi2::updatePhases()
 {
     for (int i = 0; i < 3; i++)
@@ -1370,9 +1459,47 @@ void Celebi2::updatePhases()
 
 std::vector<TimerRow> Celebi2::phasesOf(int which) const
 {
-    if (!plan || !files)
+    if (!plan)
     {
         return {};
+    }
+    if (!files) // PokeFinderPlus: no ROM, the phases table made from the title ROM (CelebiPackTest::phasesTable)
+    {
+        static const json table = [] {
+            QFile f(":/gen2/celebi_phases.json");
+            return f.open(QIODevice::ReadOnly) ? json::parse(f.readAll().toStdString()) : json::object();
+        }();
+        if (!pack || !table.contains(pack->lang) || !table[pack->lang].contains(pack->variant))
+        {
+            return {};
+        }
+        const json &t = table[pack->lang][pack->variant];
+        const json *rows = nullptr;
+        if (which == 0)
+        {
+            rows = &t["cal"];
+        }
+        else
+        {
+            const auto &h = which == 1 ? plan1 : plan2;
+            std::string key = setup ? "ke" + std::to_string(setup->kenji) + "_k" + std::to_string(setup->k) : "";
+            if (!h || key.empty() || !t.contains(key) || !t[key].contains(std::to_string(which)))
+            {
+                return {};
+            }
+            const json &e = t[key][std::to_string(which)];
+            if (e["d6"] != h->d6 || e["dyes"] != h->dyes || e["final"] != h->final)
+            {
+                return {};
+            }
+            rows = &e["rows"];
+        }
+        std::vector<std::tuple<std::string, int, int>> fr;
+        for (const auto &r : *rows)
+        {
+            fr.emplace_back(r[0].get<std::string>(), r[1].get<int>(), r[2].get<int>());
+        }
+        return timerRows(fr);
     }
     if (which == 0)
     {
@@ -1406,7 +1533,10 @@ void Celebi2::sendPhases(int which, bool copyOnly)
         phMs << QString::number(std::lround(r.phase * 1000.0 / FPS));
     }
     QString name = which == 0 ? "calibration" : QString("plan%1").arg(which);
-    QString line = QString("celebi plan=%1 lang=%2 calibration=%3 phases=%4").arg(name, QString::fromStdString(files->lang())).arg(cal).arg(ph.join(","));
+    QString line = QString("celebi plan=%1 lang=%2 calibration=%3 phases=%4")
+                       .arg(name, QString::fromStdString(gameLang()))
+                       .arg(cal)
+                       .arg(ph.join(","));
     QString human = tr("Crystal VC Celebi, %1: phases %2 frames at 59.8312 fps = %3 ms; calibration %4 ms on the first phase "
                        "(timer starts on the Reset confirm)")
                         .arg(which == 0 ? tr("calibration plan") : tr("plan %1").arg(which), ph.join(" / "), phMs.join(" / "))
@@ -1465,7 +1595,8 @@ json Celebi2::toJson() const
     j["language"] = chosenLang.toStdString();
     if (files)
     {
-        j["files"] = { { "kind", filesKind.toStdString() }, { "lang", files->lang() },
+        j["files"] = { { "kind", filesKind.toStdString() },
+                       { "lang", files->lang() },
                        { "label", files->known ? files->known->label() : std::string("unknown ROM") },
                        { "same_emulator", files->sameEmulator } };
         json paths = json::array();
@@ -1484,11 +1615,12 @@ json Celebi2::toJson() const
     if (calResult)
     {
         const auto &r = *calResult;
-        j["calibration_result"] = { { "state", static_cast<int>(r.state) }, { "X", r.verdict.best.X }, { "kenji", r.verdict.best.kenji },
-                                    { "explained", r.verdict.best.explained }, { "hour", r.hour }, { "minute", r.minute } };
+        j["calibration_result"] = { { "state", static_cast<int>(r.state) },    { "X", r.verdict.best.X }, { "kenji", r.verdict.best.kenji },
+                                    { "explained", r.verdict.best.explained }, { "hour", r.hour },        { "minute", r.minute } };
         if (r.band)
         {
-            j["calibration_result"]["band"] = { { "rule", std::string(1, r.band->rule) }, { "p_band", r.band->pBand }, { "value", r.band->value } };
+            j["calibration_result"]["band"]
+                = { { "rule", std::string(1, r.band->rule) }, { "p_band", r.band->pBand }, { "value", r.band->value } };
         }
     }
     j["session"] = session.toJson();
@@ -1600,19 +1732,19 @@ void Celebi2::fromJson(const json &j)
         }
     }
     // widgets
-    textSpeed->setCurrentIndex(std::max(0, textSpeed->findData(QString::fromStdString(Gen2::toJson(visible)["textspeed"].get<std::string>()))));
+    textSpeed->setCurrentIndex(
+        std::max(0, textSpeed->findData(QString::fromStdString(Gen2::toJson(visible)["textspeed"].get<std::string>()))));
     sound->setCurrentIndex(visible.stereo ? 1 : 0);
     frame->setValue(visible.frame);
-    raikou->setChecked(visible.raikou);
-    entei->setChecked(visible.entei);
+    roamers->setCurrentIndex(static_cast<int>(visible.raikou) + static_cast<int>(visible.entei));
     swarm->setChecked(visible.swarm);
-    lass->setChecked(visible.lass);
     accuracyBox->setCurrentIndex(accuracy == 2 ? 1 : 0);
     {
         QString keep = chosenLang;
         languageBox->setCurrentIndex(std::max(0, languageBox->findData(keep)));
         chosenLang = keep;
     }
+    applyPackStandard();
     timerMsBox->setValue(timerMs);
     playTimeEdit->setText(playTime);
     if (!huntAttempts.empty())
@@ -1622,6 +1754,27 @@ void Celebi2::fromJson(const json &j)
     // calibration result: recompute from the cached grids when complete (fast)
     calResult.reset();
     plan.reset();
+    if (!files && !packDir.isEmpty() && reloadPack()) // PokeFinderPlus: no ROM, the pack's plan and grids (no computing)
+    {
+        plan = pack->plan;
+        plan->lang = pack->lang;
+        seedCache(calCache, pack->cal);
+        if (j.contains("calibration_result") && calAttempts.size() >= static_cast<std::size_t>(MIN_ATT)
+            && calibrationTodo(*plan, visible, calAttempts, accuracy, calCache) == 0)
+        {
+            auto r = calibrate(nullptr, *plan, visible, calAttempts, accuracy, timerMs, calCache);
+            if (r.complete)
+            {
+                calResult = r;
+                m1 = ruleM1(visible, calAttempts, accuracy, calCache, pack->flag);
+            }
+        }
+        if (fsDone.empty())
+        {
+            applyPackPlans();
+        }
+        updatePhases();
+    }
     if (files)
     {
         RomPtr rom = files->rom;
@@ -1640,8 +1793,7 @@ void Celebi2::fromJson(const json &j)
                     Plan p = discover(rom, toolSave(vis, 2), chipRtc(hm(PLAN_INGAME), 0));
                     p.lang = lang;
                     *planOut = p;
-                    if (wantCal && att.size() >= static_cast<std::size_t>(MIN_ATT)
-                        && calibrationTodo(p, vis, att, acc, *cache) == 0)
+                    if (wantCal && att.size() >= static_cast<std::size_t>(MIN_ATT) && calibrationTodo(p, vis, att, acc, *cache) == 0)
                     {
                         *calOut = calibrate(rom, p, vis, att, acc, tms, *cache, 0, pr, c);
                     }
@@ -1689,8 +1841,7 @@ bool Celebi2::load(const QString &path)
     try
     {
         j = json::parse(in);
-    }
-    catch (...)
+    } catch (...)
     {
         return false;
     }
@@ -1700,8 +1851,7 @@ bool Celebi2::load(const QString &path)
     try
     {
         fromJson(j);
-    }
-    catch (const std::exception &e)
+    } catch (const std::exception &e)
     {
         QMessageBox::warning(this, tr("Session"), tr("This session file is damaged (%1).").arg(e.what()));
         return false;
@@ -1798,7 +1948,8 @@ void Celebi2::refresh()
         QString html;
         if (!files)
         {
-            html = tr("No game files yet. Your ROM is enough: the VC patch never changes Celebi.");
+            html = packDir.isEmpty() ? tr("No game files yet. Your ROM is enough: the VC patch never changes Celebi.")
+                                     : tr("No ROM needed with the pack.");
         }
         else if (files->known)
         {
@@ -1828,8 +1979,10 @@ void Celebi2::refresh()
     }
     else
     {
-        packLabel->setText(tr("Pack: %1%2").arg(esc(packDir), packProblem.isEmpty() ? tr(" (checked when you calibrate)")
-                                                                                : tr(" — not used: %1").arg(esc(packProblem))));
+        packLabel->setText(
+            tr("Pack: %1%2")
+                .arg(esc(packDir),
+                     packProblem.isEmpty() ? tr(" (checked when you calibrate)") : tr(" — not used: %1").arg(esc(packProblem))));
     }
     start->setEnabled(!b && filesProblem().isEmpty());
     for (auto *w : std::initializer_list<QWidget *> { calAdd, calRemove, calRun, calNewRound, planRun, huntResave, huntRecal })
@@ -1868,11 +2021,13 @@ void Celebi2::refreshCal()
     else if (!calResult)
     {
         int todo = files ? calibrationTodo(*plan, visible, calAttempts, accuracy, calCache) : 0;
-        html = N < MIN_ATT ? tr("%1 attempts so far; calibrate from %2.").arg(N).arg(MIN_ATT)
-                           : tr("%1 attempts. Click Calibrate (%2 grid jobs to compute, about %3 min on this computer's threads).")
-                                 .arg(N)
-                                 .arg(todo)
-                                 .arg(std::max(1, todo * 13 / std::max(1, QThread::idealThreadCount()) / 60 + 1)); // ~13 s per grid job per thread (M2, 4P + 4E)
+        html = N < MIN_ATT
+            ? tr("%1 attempts so far; calibrate from %2.").arg(N).arg(MIN_ATT)
+            : tr("%1 attempts. Click Calibrate (%2 grid jobs to compute, about %3 min on this computer's threads).")
+                  .arg(N)
+                  .arg(todo)
+                  .arg(std::max(
+                      1, todo * 13 / std::max(1, QThread::idealThreadCount()) / 60 + 1)); // ~13 s per grid job per thread (M2, 4P + 4E)
     }
     else
     {
@@ -1961,18 +2116,33 @@ void Celebi2::refreshPlans()
     {
         char rule = calResult->band ? calResult->band->rule : 'A';
         int cal = timerMs + framesToMs(calResult->verdict.best.X);
-        s = tr("Your save: Kenji class %1, clock carry class %2. Hunt at in-game <b>%3:xx</b> (the hour of your calibration attempts, "
-               "minutes around %4), reset rule <b>%5</b>, PokeTimerPlus calibration <b>%6 ms</b>.")
+        // PokeFinderPlus: the hunt window. Plans are the same at any hour 00-03 for a carry class (FR hunt 2026-11-30); with no
+        // minute carry, minutes from noMinuteCarryFrom keep the class; with one, stay at the calibration's hour and minutes.
+        auto from = noMinuteCarryFrom(*calResult, calAttempts);
+        bool night = setup->hour <= 3;
+        QString when = from ? tr("No minute carry. Hunt at in-game <b>%1–03:59</b>, minute :%2 or later of each hour.")
+                                  .arg(night ? QString("00:%1").arg(*from, 2, 10, QChar('0'))
+                                             : QString("%1:%2").arg(setup->hour, 2, 10, QChar('0')).arg(*from, 2, 10, QChar('0')))
+                                  .arg(*from, 2, 10, QChar('0'))
+                            : tr("Minute carry. Hunt at in-game <b>%1:xx</b>, minutes around :%2.")
+                                  .arg(setup->hour, 2, 10, QChar('0'))
+                                  .arg(setup->minute, 2, 10, QChar('0'));
+        if (from && !night)
+        {
+            when = tr("No minute carry. Hunt at in-game <b>%1:%2–%1:59</b>.")
+                       .arg(setup->hour, 2, 10, QChar('0'))
+                       .arg(*from, 2, 10, QChar('0'));
+        }
+        s = tr("Kenji class %1 · Carry class %2 · Reset rule %3 · PokeTimerPlus <b>%4 ms</b><br>%5")
                 .arg(setup->kenji == 1 ? "1" : "≥2")
                 .arg(setup->k)
-                .arg(setup->hour, 2, 10, QChar('0'))
-                .arg(setup->minute, 2, 10, QChar('0'))
                 .arg(QChar(rule))
-                .arg(cal);
+                .arg(cal)
+                .arg(when);
     }
     planSetup->setHtml(s);
     int gridsLeft = switchTodo(accuracy, switchCache);
-    planRun->setText(fsDone.empty() ? tr("Find plans 1 and 2")
+    planRun->setText(fsDone.empty()   ? tr("Find plans 1 and 2")
                          : !fsStopped ? tr("Continue the plan search")
                          : gridsLeft  ? tr("Compute the hunt-advice grids")
                                       : tr("Plans and grids ready"));
@@ -2073,9 +2243,12 @@ void Celebi2::refreshHunt()
             QString nice = what == "stay on plan 1" ? tr("stay on plan 1")
                 : what == "stay on plan 2"          ? tr("stay on plan 2")
                 : what == "switch to plan 2"        ? tr("<b>switch to plan 2</b> (Plans tab: its phases)")
-                : what == "re-save"                 ? tr("<b>re-save</b>: save again at the shrine (same spot), then click <i>I re-saved</i>")
-                                                    : what;
-            p << tr("P(your frame counter is in plan 1's set) %1 · in plan 2's set %2 → %3.").arg(adv.p1, 0, 'f', 2).arg(adv.p2, 0, 'f', 2).arg(nice);
+                : what == "re-save" ? tr("<b>re-save</b>: save again at the shrine (same spot), then click <i>I re-saved</i>")
+                                    : what;
+            p << tr("P(your frame counter is in plan 1's set) %1 · in plan 2's set %2 → %3.")
+                     .arg(adv.p1, 0, 'f', 2)
+                     .arg(adv.p2, 0, 'f', 2)
+                     .arg(nice);
             huntPlan->setCurrentIndex(what == "switch to plan 2" || what == "stay on plan 2" ? 1 : 0);
         }
         if (session.resaves >= 2)
@@ -2088,7 +2261,9 @@ void Celebi2::refreshHunt()
         auto pr = e->posterior();
         int best = static_cast<int>(std::max_element(pr.begin(), pr.end()) - pr.begin());
         p << (best == setup->k && pr[best] > K_THETA
-                  ? tr("Carry-class check: your attempts fit carry class %1, the one you're hunting (probability %2).").arg(best).arg(pr[best], 0, 'f', 3)
+                  ? tr("Carry-class check: your attempts fit carry class %1, the one you're hunting (probability %2).")
+                        .arg(best)
+                        .arg(pr[best], 0, 'f', 3)
                   : tr("Carry-class check: not settled yet (most likely class %1, probability %2; you're hunting class %3).")
                         .arg(best)
                         .arg(pr[best], 0, 'f', 2)

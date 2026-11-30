@@ -184,3 +184,83 @@ void CelebiToolTest::calibrationEndToEnd()
     qInfo("calibration end to end (cal1): accepted, X %d, Kenji %d, rank identical (%zu fits)", r.verdict.best.X, r.verdict.best.kenji,
           r.rank.size());
 }
+
+void CelebiToolTest::noMinuteCarryBound()
+{
+    // PokeFinderPlus: the Plans tab's "no minute carry from minute m" (noMinuteCarryFrom) against the carry patterns of the core.
+    // Carries of an in-game time for a save offset (Oh, Om, Os): the chip clock is the in-game time minus the offset, as in
+    // carryRep. First check that rule on carryRep's own clocks, then brute-force the bound over every Om / Os.
+    auto carries = [](int ih, int im, int isec, int Oh, int Om, int Os) {
+        int t = ((ih * 3600 + im * 60 + isec - (Oh * 3600 + Om * 60 + Os)) % 86400 + 86400) % 86400;
+        int cs = t % 60, cm = (t / 60) % 60, ch = t / 3600;
+        int c_s = cs + Os >= 60, c_m = cm + Om + c_s >= 60, c_h = ch + Oh + c_m >= 24;
+        return std::array<int, 3> { c_s, c_m, c_h };
+    };
+    for (int k = 0; k < 4; k++)
+    {
+        for (int ih : { 1, 2, 3 })
+        {
+            for (int im : { 5, 18, 30, 45 })
+            {
+                CarryRep r = carryRep(ih, im, k);
+                // the chip clock + offset reproduce the in-game time and the pattern CARRY[k]
+                int s = r.rtc[0] + r.offset[2], c_s = s >= 60, m = r.rtc[1] + r.offset[1] + c_s, c_m = m >= 60;
+                int h = r.rtc[2] + r.offset[0] + c_m, c_h = h >= 24;
+                QCOMPARE(h % 24, ih);
+                QCOMPARE(m % 60, im);
+                QCOMPARE(s % 60, 30);
+                QCOMPARE((std::array<int, 3> { c_s, c_m, c_h }), (std::array<int, 3> { CARRY[k][0], CARRY[k][1], CARRY[k][2] }));
+                QCOMPARE(carries(ih, im, 30, r.offset[0], r.offset[1], r.offset[2]), (std::array<int, 3> { c_s, c_m, c_h }));
+            }
+        }
+    }
+    // Victor's calibration minutes (:18-:37, 2026-11-30) and an early set, reset seconds 20-50 (rules A and B)
+    int cases = 0, bad = 0;
+    for (const std::vector<int> &mins : { std::vector<int> { 18, 22, 26, 29, 33, 37 }, std::vector<int> { 2, 5, 9, 14, 20, 25 } })
+    {
+        for (int Om = 0; Om < 60; Om++)
+        {
+            for (int Os = 0; Os < 60; Os++)
+            {
+                for (int isec : { 20, 30, 50 })
+                {
+                    CalOutcome r;
+                    std::vector<Attempt> att;
+                    std::set<int> ks;
+                    bool carry = false;
+                    for (int m : mins)
+                    {
+                        auto c = carries(2, m, isec, 0, Om, Os);
+                        carry |= c[1] != 0;
+                        int k = c[1] ? (c[2] ? 3 : 2) : c[0]; // the CARRY class (a minute carry is class >= 2)
+                        ks.insert(k);
+                        r.carries.push_back({ k });
+                        Attempt a;
+                        a.ingame = QString("02:%1").arg(m, 2, 10, QChar('0')).toStdString();
+                        att.push_back(a);
+                    }
+                    r.verdict.best.carries.assign(ks.begin(), ks.end());
+                    auto from = noMinuteCarryFrom(r, att);
+                    QCOMPARE(from.has_value(), !carry);
+                    if (!from)
+                    {
+                        continue;
+                    }
+                    cases++;
+                    for (int ih = 0; ih < 4; ih++)
+                    {
+                        for (int im = *from; im < 60; im++)
+                        {
+                            for (int s = 0; s < 60; s++)
+                            {
+                                bad += carries(ih, im, s, 0, Om, Os)[1] != 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    qInfo("no-minute-carry bound: %d calibrations without a minute carry, %d later clocks with one", cases, bad);
+    QCOMPARE(bad, 0);
+}
