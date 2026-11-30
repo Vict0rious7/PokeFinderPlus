@@ -132,7 +132,7 @@ void CelebiPackTest::variants()
     Visible v = standard();
     QCOMPARE(packVariant(m, v), std::string("r00"));
     v.raikou = true;
-    QCOMPARE(packVariant(m, v), std::string("r01")); // Raikou only = Entei only
+    QCOMPARE(packVariant(m, v), std::string("r10")); // Raikou only: own variant (calibration grids differ from Entei only)
     v.raikou = false;
     v.entei = true;
     QCOMPARE(packVariant(m, v), std::string("r01"));
@@ -155,7 +155,8 @@ void CelebiPackTest::realPack()
         std::string dir = d.toStdString();
         std::ifstream mf(fs::path(dir) / "manifest.json");
         QVERIFY2(mf.good(), dir.c_str());
-        std::string lang = json::parse(mf).value("lang", "");
+        json manifest = json::parse(mf);
+        std::string lang = manifest.value("lang", "");
         // the SHA-1 the Gen 2 window identifies for the VC title of that language (a ROM, or the ROM of a CIA's romfs): the
         // cartridge ROM; English = Rev A (the VC title = Rev A + the VC patch, runs/t32). A pack naming another ROM is refused there.
         std::string title, other; // other: English Rev 0 for an English pack, else the first other language's ROM
@@ -172,13 +173,21 @@ void CelebiPackTest::realPack()
             }
         }
         QVERIFY2(!title.empty(), ("no known ROM for the pack's language " + lang).c_str());
-        for (auto [ra, en] : { std::pair { false, false }, std::pair { false, true }, std::pair { true, true } })
+        for (auto [ra, en] : { std::pair { false, false }, std::pair { false, true }, std::pair { true, false }, std::pair { true, true } })
         {
             Visible v = standard();
             v.frame = lang == "de" ? 3 : 1; // night standard (decision 10): German fast / mono / 3
             v.raikou = ra;
             v.entei = en;
+            std::string var = packVariant(manifest, v);
             auto [p, err] = loadPack(dir, v, title);
+            if (!manifest["variants"].contains(var))
+            {
+                // a pack without this roamer state (the t31 FR pack has no r10): refused, not served another state's data
+                QVERIFY(!p.has_value());
+                qInfo("%s: no %s variant in this pack (%s)", lang.c_str(), var.c_str(), err.c_str());
+                continue;
+            }
             QVERIFY2(p.has_value(), (lang + ": " + err).c_str());
             QCOMPARE(p->lang, lang);
             QCOMPARE(p->setups.size(), std::size_t(8));

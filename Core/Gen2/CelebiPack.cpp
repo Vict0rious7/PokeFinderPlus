@@ -86,8 +86,9 @@ namespace Gen2
         {
             return "";
         }
-        // Raikou only = Entei only (t30 night check, all 40 language x setup pairs): one variant
-        return v.raikou && v.entei ? "r11" : (v.raikou || v.entei) ? "r01" : "r00";
+        // one variant per roamer state: Raikou only and Entei only share hunt plans (t30 night check) but not calibration grids
+        // (runs/t32 G7: 699 / 2,430 FR calibration grids differ), so each has its own
+        return v.raikou && v.entei ? "r11" : v.raikou ? "r10" : v.entei ? "r01" : "r00";
     }
 
     std::pair<std::optional<Pack>, std::string> loadPack(const std::string &dir, const Visible &v, const std::string &romSha1)

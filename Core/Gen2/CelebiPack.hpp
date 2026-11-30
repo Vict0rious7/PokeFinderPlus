@@ -50,7 +50,7 @@ namespace Gen2
         GridCache switchGrids(const PackSetup &s) const;
     };
 
-    /// The pack variant for these visible values: "r00" (no roamers), "r01" (one roamer: Raikou only = Entei only), "r11";
+    /// The pack variant for these visible values: "r00" (no roamers), "r01" (Entei only), "r10" (Raikou only), "r11" (both);
     /// empty when the values aren't the standard setup of `lang` (options, no swarm, Lass present).
     std::string packVariant(const nlohmann::json &manifest, const Visible &v);
 
