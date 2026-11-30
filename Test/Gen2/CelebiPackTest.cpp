@@ -144,37 +144,60 @@ void CelebiPackTest::variants()
 
 void CelebiPackTest::realPack()
 {
-    QString dir = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PACK");
-    if (dir.isEmpty())
+    // one pack folder, or several separated by ':' (e.g. all five languages)
+    QString dirs = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PACK");
+    if (dirs.isEmpty())
     {
         QSKIP("POKEFINDERPLUS_GEN2_PACK not set");
     }
-    // the SHA-1 the Gen 2 window identifies (a ROM, or the ROM of a CIA's romfs): a pack naming another ROM is refused there
-    std::string fr;
-    for (const auto &k : KNOWN_ROMS)
+    for (const QString &d : dirs.split(':', Qt::SkipEmptyParts))
     {
-        if (std::string(k.lang) == "fr")
+        std::string dir = d.toStdString();
+        std::ifstream mf(fs::path(dir) / "manifest.json");
+        QVERIFY2(mf.good(), dir.c_str());
+        std::string lang = json::parse(mf).value("lang", "");
+        // the SHA-1 the Gen 2 window identifies for the VC title of that language (a ROM, or the ROM of a CIA's romfs): the
+        // cartridge ROM; English = Rev A (the VC title = Rev A + the VC patch, runs/t32). A pack naming another ROM is refused there.
+        std::string title, other; // other: English Rev 0 for an English pack, else the first other language's ROM
+        for (const auto &k : KNOWN_ROMS)
         {
-            fr = k.sha1;
-        }
-    }
-    for (auto [ra, en] : { std::pair { false, false }, std::pair { false, true }, std::pair { true, true } })
-    {
-        Visible v = standard();
-        v.raikou = ra;
-        v.entei = en;
-        auto [p, err] = loadPack(dir.toStdString(), v, fr);
-        QVERIFY2(p.has_value(), err.c_str());
-        QCOMPARE(p->setups.size(), std::size_t(8));
-        QCOMPARE(p->cal.size(), std::size_t(2 * (4 * 3 + 3) * 81)); // Kenji x (k 0-3 at hours 01-03 + k 0/1/3 at 00) x X
-        QCOMPARE(p->flag.size(), std::size_t(2 * (3 * 3 + 2) * 81)); // k 1-3 at hours 01-03, k 1/3 at 00
-        for (const auto &s : p->setups)
-        {
-            if (s.status == "ok")
+            std::string kl = k.lang, rev = k.revision;
+            if (kl == lang && (lang != "en" || rev == "Rev A"))
             {
-                QCOMPARE(s.plans.size(), std::size_t(2));
-                QCOMPARE(p->switchGrids(s).size(), std::size_t(600));
+                title = k.sha1;
             }
+            else if (other.empty() || kl == lang)
+            {
+                other = k.sha1;
+            }
+        }
+        QVERIFY2(!title.empty(), ("no known ROM for the pack's language " + lang).c_str());
+        for (auto [ra, en] : { std::pair { false, false }, std::pair { false, true }, std::pair { true, true } })
+        {
+            Visible v = standard();
+            v.frame = lang == "de" ? 3 : 1; // night standard (decision 10): German fast / mono / 3
+            v.raikou = ra;
+            v.entei = en;
+            auto [p, err] = loadPack(dir, v, title);
+            QVERIFY2(p.has_value(), (lang + ": " + err).c_str());
+            QCOMPARE(p->lang, lang);
+            QCOMPARE(p->setups.size(), std::size_t(8));
+            QCOMPARE(p->cal.size(), std::size_t(2 * (4 * 3 + 3) * 81)); // Kenji x (k 0-3 at hours 01-03 + k 0/1/3 at 00) x X
+            QCOMPARE(p->flag.size(), std::size_t(2 * (3 * 3 + 2) * 81)); // k 1-3 at hours 01-03, k 1/3 at 00
+            for (const auto &s : p->setups)
+            {
+                if (s.status == "ok")
+                {
+                    QCOMPARE(s.plans.size(), std::size_t(2));
+                    QCOMPARE(p->switchGrids(s).size(), std::size_t(600));
+                }
+                else
+                {
+                    qInfo("%s %s Kenji %d k %d: %s", lang.c_str(), p->variant.c_str(), s.kenji, s.k, s.status.c_str());
+                }
+            }
+            // another known ROM (for English: Rev 0) is refused
+            QVERIFY(!loadPack(dir, v, other).first.has_value());
         }
     }
 }

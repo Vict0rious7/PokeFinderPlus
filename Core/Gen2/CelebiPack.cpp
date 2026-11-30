@@ -19,6 +19,8 @@ namespace Gen2
     {
         // runs/t31 mkpack.py "pipeline" section hash (2026-11-29)
         constexpr const char *PACK_PIPELINE_T31 = "ccc35cf007ef5e6238a91cf29676d25f45444cc86a0cf8fea78c915e630518ef";
+        // runs/t32 mkpack.py "pipeline" section hash (2026-11-30): DE / IT / ES / EN, same computation, every grid from aa2c8852
+        constexpr const char *PACK_PIPELINE_T32 = "d5645b65aaf8c2e56958d53121aa0fa70007b771f9d034334567a3d076d956a0";
     }
 
     const std::vector<std::string> &knownPackCores()
@@ -30,8 +32,8 @@ namespace Gen2
 
     const std::vector<std::string> &knownPackPipelines()
     {
-        // runs/t31 (2026-11-29): see the manifest's "pipeline" for what it covers
-        static const std::vector<std::string> v { PACK_PIPELINE_T31 };
+        // runs/t31 (FR, 2026-11-29), runs/t32 (DE / IT / ES / EN, 2026-11-30): see the manifest's "pipeline" for what each covers
+        static const std::vector<std::string> v { PACK_PIPELINE_T31, PACK_PIPELINE_T32 };
         return v;
     }
 
