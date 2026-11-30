@@ -19,8 +19,8 @@ namespace Gen2
     {
         // runs/t31 mkpack.py "pipeline" section hash (2026-11-29)
         constexpr const char *PACK_PIPELINE_T31 = "ccc35cf007ef5e6238a91cf29676d25f45444cc86a0cf8fea78c915e630518ef";
-        // runs/t32 mkpack.py "pipeline" section hash (2026-11-30): DE / IT / ES / EN, every grid from aa2c8852; widens also for a missing plan 2; final < 3300 at every D
-        constexpr const char *PACK_PIPELINE_T32 = "cd61e3c45bb7242fedc2811926c5cc3504d27104ab3399fa78b92f6707b44fcd";
+        // runs/t32 mkpack.py "pipeline" section hash (2026-11-30): DE / IT / ES / EN, every grid from aa2c8852; widens also for a missing plan 2; final < 3300 at every D; carry-check grids
+        constexpr const char *PACK_PIPELINE_T32 = "3187480899edcca11b3b82fe84799ffd976dd8a31bd1056640b3ce8d19a35cf8";
     }
 
     const std::vector<std::string> &knownPackCores()
