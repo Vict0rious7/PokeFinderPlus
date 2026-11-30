@@ -31,6 +31,7 @@
 #include <Test/Gen2/CelebiToolTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/CrystalSaveTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/Gen2TestFiles.hpp> // PokeFinderPlus
+#include <Test/Gen2/TidTablesTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/VcCoreTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/VcInputsTest.hpp> // PokeFinderPlus
 #include <Test/Gen3/EggGenerator3Test.hpp>
@@ -125,6 +126,7 @@ int main()
     status += runTest<VcInputsTest>(fails);
     status += runTest<CelebiToolTest>(fails);
     status += runTest<CelebiPackTest>(fails);
+    status += runTest<TidTablesTest>(fails);
 
     // Gen 3
     status += runTest<EggGenerator3Test>(fails);
