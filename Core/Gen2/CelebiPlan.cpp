@@ -213,8 +213,11 @@ namespace Gen2
         Bytes j = build(ev);
         auto c = std::make_unique<VcCore>();
         boot(*c, rom, sram, rtc);
-        std::vector<std::pair<std::string, int>> names
-            = { { "CONTINUE", ev[1].start }, { "info", ev[2].start }, { "6th prompt", ev[9].start }, { "YES", ev[10].start }, { "final A", final } };
+        std::vector<std::pair<std::string, int>> names = { { "CONTINUE", ev[1].start },
+                                                           { "info", ev[2].start },
+                                                           { "6th prompt", ev[9].start },
+                                                           { "YES", ev[10].start },
+                                                           { "final A", final } };
         int last = 0;
         for (const auto &n : names)
         {
@@ -226,11 +229,21 @@ namespace Gen2
             c->runTo(j, vb);
             fr[vb] = static_cast<int>(c->frames() - 1);
         }
-        std::vector<TimerRow> rows;
-        int prev = 0;
+        std::vector<std::tuple<std::string, int, int>> frames;
         for (const auto &[n, vb] : names)
         {
-            int gb = fr[vb], beep = gb - LEAD;
+            frames.emplace_back(n, vb, fr[vb]);
+        }
+        return timerRows(frames);
+    }
+
+    std::vector<TimerRow> timerRows(const std::vector<std::tuple<std::string, int, int>> &frames)
+    {
+        std::vector<TimerRow> rows;
+        int prev = 0;
+        for (const auto &[n, vb, gb] : frames)
+        {
+            int beep = gb; // PokeFinderPlus: on the press frame (decision 20: no reaction-time lead)
             rows.push_back({ n, vb, gb, beep, beep - prev });
             prev = beep;
         }
