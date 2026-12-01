@@ -90,9 +90,8 @@ namespace Gen2
 
     namespace
     {
-        std::optional<CarryRep> findRep(int ih, int im, int k, int isec)
+        std::optional<CarryRep> findRepOf(int ih, int im, const int *want, int isec) // PokeFinderPlus: any pattern
         {
-            const int *want = CARRY[k];
             int Os = want[0] ? 40 : 0;
             std::vector<int> hs { want[2] ? 22 : 0 }, ms { want[1] ? 30 : 0 };
             for (int i = 0; i < 24; i++)
@@ -118,6 +117,16 @@ namespace Gen2
             }
             return std::nullopt;
         }
+
+        std::optional<CarryRep> findRep(int ih, int im, int k, int isec)
+        {
+            return findRepOf(ih, im, CARRY[k], isec);
+        }
+    }
+
+    std::optional<CarryRep> carryRepPattern(int ih, int im, const int (&pattern)[3], int isec)
+    {
+        return findRepOf(ih, im, pattern, isec);
     }
 
     CarryRep carryRep(int ih, int im, int k, int isec)
@@ -187,6 +196,34 @@ namespace Gen2
                         std::snprintf(key, sizeof key, "g_%d_%d_%02d_%+03d", ke, k, h, X);
                         jobs.push_back({ key, ke, k, h, X, D, cr.rtc, sram });
                     }
+                }
+            }
+        }
+        return jobs;
+    }
+
+    std::vector<CalJob> twoCarryJobs(const CrystalSave &tpl, const Minimal &mini, const std::vector<int> &kenjis, int xlo, int xhi, int D)
+    {
+        std::vector<CalJob> jobs;
+        for (int ke : kenjis)
+        {
+            for (int p = 0; p < 2; p++)
+            {
+                auto cr = carryRepPattern(0, 13, CARRY2[p]);
+                if (!cr)
+                {
+                    continue;
+                }
+                Minimal mm = mini;
+                mm.start = { mini.start[0], cr->offset[0], cr->offset[1], cr->offset[2] };
+                mm.kenji = ke;
+                mm.setKenji = true;
+                Bytes sram = applyMinimal(tpl, mm).bytes();
+                for (int X = xlo; X <= xhi; X++)
+                {
+                    char key[32];
+                    std::snprintf(key, sizeof key, "c2_%d_%d_00_%+03d", ke, p, X);
+                    jobs.push_back({ key, ke, p, 0, X, D, cr->rtc, sram });
                 }
             }
         }
@@ -353,7 +390,8 @@ namespace Gen2
                         int nx = e[0][0];
                         for (const auto &x : e)
                         {
-                            if (std::abs(x[0] - bestX) < std::abs(nx - bestX) || (std::abs(x[0] - bestX) == std::abs(nx - bestX) && x[0] < nx))
+                            if (std::abs(x[0] - bestX) < std::abs(nx - bestX)
+                                || (std::abs(x[0] - bestX) == std::abs(nx - bestX) && x[0] < nx))
                             {
                                 nx = x[0];
                             }
@@ -469,9 +507,9 @@ namespace Gen2
                 for (auto c : dvCands(a.stats))
                 {
                     auto it = inv.find({ kenji, k, h, c });
-                    if (it != inv.end()
-                        && std::any_of(it->second.begin(), it->second.end(),
-                                       [&](const Leaf &x) { return std::abs(x[0] - X) <= 2 && maxAbsErr(x) <= D; }))
+                    if (it != inv.end() && std::any_of(it->second.begin(), it->second.end(), [&](const Leaf &x) {
+                            return std::abs(x[0] - X) <= 2 && maxAbsErr(x) <= D;
+                        }))
                     {
                         ks.insert(k);
                     }

@@ -46,6 +46,7 @@ namespace Gen2
         nlohmann::json manifest;
         Plan plan;
         GridCache cal, flag;
+        GridCache twoCarry; // PokeFinderPlus: <variant>/twocarry.grids when the pack has it (hour-00 two-carry clocks; empty if not)
         std::vector<PackSetup> setups;
         const PackSetup *setup(int kenji, int k) const;
         GridCache switchGrids(const PackSetup &s) const;

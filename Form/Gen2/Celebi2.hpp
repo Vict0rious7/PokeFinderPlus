@@ -91,6 +91,8 @@ private:
     Gen2::CarryEvidence carryBase; // carry-class evidence of the hunt epochs before the current one (saved)
     std::optional<Gen2::CarryModels> carryModelsCache; // the current pack setup's carry-check models (not saved)
     std::string carryModelsKey;
+    int resetSecond = 20; // PokeFinderPlus: reset this many seconds after the Pokégear minute changes (rule A; moved by the tool; saved)
+    int resetAdvice = 0; // times the tool moved resetSecond (attempts on a two-carry clock: 20 -> 28 -> 12)
 
     // ---- worker
     QThread *worker = nullptr;
@@ -189,6 +191,8 @@ private:
     void clearAfterOptions();
     bool reloadPack(); // loads packDir for the current options / files / plan; false (and packProblem) when it can't be used
     std::vector<std::optional<bool>> calFits(); // per calibration attempt: fits some Celebi in the calibration grids (attemptsFit)
+    std::vector<bool> calResetLine(const std::vector<std::optional<bool>> &fits); // fits no grid but a hour-00 two-carry one
+    QString resetText() const; // "about 20 s after the Pokégear minute changes"
     void applyPackPlans(); // plans 1 / 2 and their switch-rule grids from the pack for the hunt setup
 };
 

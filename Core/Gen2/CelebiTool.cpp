@@ -270,6 +270,53 @@ namespace Gen2
         return out;
     }
 
+    std::vector<std::optional<bool>> attemptsTwoCarry(const std::vector<Attempt> &attempts, const GridCache &two)
+    {
+        std::unordered_set<std::uint16_t> dvs;
+        for (const auto &[key, g] : two)
+        {
+            if (key.starts_with("c2_"))
+            {
+                dvs.insert(g.dv.begin(), g.dv.end());
+            }
+        }
+        std::vector<std::optional<bool>> out;
+        for (const auto &a : attempts)
+        {
+            if (dvs.empty() || hm(a.ingame) / 60 != 0)
+            {
+                out.push_back(std::nullopt);
+                continue;
+            }
+            const auto &c = dvCands(a.stats);
+            out.push_back(std::any_of(c.begin(), c.end(), [&](std::uint16_t d) { return dvs.contains(d); }));
+        }
+        return out;
+    }
+
+    bool twoCarryGrids(const RomPtr &rom, const Plan &p, const Visible &v, int accuracy, GridCache &cache, int threads,
+                       const Progress &progress, const Cancel *cancel)
+    {
+        CrystalSave tpl(toolSave(v, 2));
+        auto jobs = twoCarryJobs(tpl, readMinimal(tpl), { 1, 2 }, -40, 40, accuracy);
+        std::vector<Grid> grids(jobs.size());
+        bool ok = fill(
+            static_cast<int>(jobs.size()), threads, [&](int i) { return has(cache, jobs[i].key, accuracy); },
+            [&](int i) {
+                const auto &j = jobs[i];
+                grids[i] = gridX(rom, j.sram, j.rtc, p, 0, 0, CAL_FINAL, j.X, j.D);
+            },
+            progress, cancel);
+        for (std::size_t i = 0; i < jobs.size(); i++)
+        {
+            if (!grids[i].dv.empty())
+            {
+                cache[jobs[i].key] = std::move(grids[i]);
+            }
+        }
+        return ok;
+    }
+
     std::optional<int> noMinuteCarryFrom(const CalOutcome &r, const std::vector<Attempt> &attempts)
     {
         const auto &ks = r.verdict.best.carries;

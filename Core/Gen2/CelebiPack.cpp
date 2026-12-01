@@ -19,7 +19,8 @@ namespace Gen2
     {
         // runs/t31 mkpack.py "pipeline" section hash (2026-11-29)
         constexpr const char *PACK_PIPELINE_T31 = "ccc35cf007ef5e6238a91cf29676d25f45444cc86a0cf8fea78c915e630518ef";
-        // runs/t32 mkpack.py "pipeline" section hash (2026-11-30): DE / IT / ES / EN, every grid from aa2c8852; widens also for a missing plan 2; final < 3300 at every D; carry-check grids
+        // runs/t32 mkpack.py "pipeline" section hash (2026-11-30): DE / IT / ES / EN, every grid from aa2c8852; widens also for a missing
+        // plan 2; final < 3300 at every D; carry-check grids
         constexpr const char *PACK_PIPELINE_T32 = "3187480899edcca11b3b82fe84799ffd976dd8a31bd1056640b3ce8d19a35cf8";
     }
 
@@ -109,8 +110,7 @@ namespace Gen2
         try
         {
             p.manifest = json::parse(raw.begin(), raw.end());
-        }
-        catch (...)
+        } catch (...)
         {
             return { std::nullopt, "manifest.json is not valid JSON" };
         }
@@ -179,6 +179,10 @@ namespace Gen2
             p.plan.finalMin = pj.at("final_min").get<int>();
             p.cal = loadGrids((vd / "cal.grids").string());
             p.flag = loadGrids((vd / "flag.grids").string());
+            if (fs::exists(vd / "twocarry.grids")) // PokeFinderPlus: optional (not in the manifest: packs before 2026-12-01 lack it)
+            {
+                p.twoCarry = loadGrids((vd / "twocarry.grids").string());
+            }
             json sj = json::parse(std::ifstream((vd / "setups.json").string()));
             for (const auto &s : sj)
             {
@@ -204,8 +208,7 @@ namespace Gen2
                 x.kcheckFile = s.value("kcheck", "");
                 p.setups.push_back(std::move(x));
             }
-        }
-        catch (const std::exception &e)
+        } catch (const std::exception &e)
         {
             return { std::nullopt, std::string("pack data can't be read: ") + e.what() };
         }

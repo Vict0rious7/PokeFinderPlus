@@ -55,6 +55,14 @@ namespace Gen2
     /// anywhere in hour 00, since a minute carry always moves the hour off 0.
     std::optional<CarryRep> carryRepNear(int ih, int im, int k, int isec = 30);
 
+    /// PokeFinderPlus: the two in-game hour-00 clocks with 2 carries (seconds, minutes, hours), s1m0h1 and s0m1h1. At hour 00 the
+    /// hour carries whenever the save's hour offset isn't 0 (or a minute carries), so a reset second on the other side of the
+    /// seconds carry gives one of these: no class of CARRY, no plans. t36 (2026-12-01): Victor's round-1 misfits 00:06 / 00:08 /
+    /// 00:10 are exact presses on these clocks.
+    constexpr int CARRY2[2][3] = { { 1, 0, 1 }, { 0, 1, 1 } };
+    /// Chip clock + offset giving in-game ih:im:isec with exactly the carries `pattern` (seconds, minutes, hours); none if none.
+    std::optional<CarryRep> carryRepPattern(int ih, int im, const int (&pattern)[3], int isec = 30);
+
     struct CalJob
     {
         std::string key; // g_<kenji>_<k>_<hh>_<X>
@@ -65,6 +73,10 @@ namespace Gen2
     /// One grid per (Kenji class, carry count, in-game hour of the attempts), split per X.
     std::vector<CalJob> calJobs(const CrystalSave &tpl, const Minimal &mini, const std::vector<Attempt> &attempts,
                                 const std::vector<int> &kenjis = { 1, 2 }, int xlo = -40, int xhi = 40, int D = 2);
+    /// PokeFinderPlus: the calibration plan's grids on the CARRY2 clocks of hour 00 (key c2_<kenji>_<pattern>_00_<X>, k = the
+    /// CARRY2 index); the grid doesn't depend on the minute (t36 S1). Kept apart from the calibration: nothing is planned on them.
+    std::vector<CalJob> twoCarryJobs(const CrystalSave &tpl, const Minimal &mini, const std::vector<int> &kenjis = { 1, 2 }, int xlo = -40,
+                                     int xhi = 40, int D = 2);
 
     // ------------------------------------------------------------------ ranking and verdict
     /// A leaf of a calibration grid: timer offset X and press errors on 6th / YES / final.
@@ -79,8 +91,8 @@ namespace Gen2
     using CalIndex = std::map<CalKey, std::vector<Leaf>>;
     void calIndexAdd(CalIndex &inv, int kenji, int k, int hour, const Grid &g);
     /// Computes the calibration grids of `jobs` (plan d6 / dyes / final) on `threads` threads and indexes them.
-    CalIndex calibrationIndex(const RomPtr &rom, const Plan &p, int d6, int dyes, int final, const std::vector<CalJob> &jobs, int threads = 0,
-                              const std::function<void(int, int)> &progress = {});
+    CalIndex calibrationIndex(const RomPtr &rom, const Plan &p, int d6, int dyes, int final, const std::vector<CalJob> &jobs,
+                              int threads = 0, const std::function<void(int, int)> &progress = {});
 
     struct Fit
     {
@@ -92,7 +104,8 @@ namespace Gen2
         std::vector<std::string> errorNote;
     };
     constexpr int KSETS[7][2] = { { 0, -1 }, { 1, -1 }, { 2, -1 }, { 3, -1 }, { 0, 1 }, { 1, 2 }, { 2, 3 } };
-    std::vector<Fit> calRank(const std::vector<Attempt> &attempts, const CalIndex &inv, const std::vector<int> &kenjis = { 1, 2 }, int D = 2);
+    std::vector<Fit> calRank(const std::vector<Attempt> &attempts, const CalIndex &inv, const std::vector<int> &kenjis = { 1, 2 },
+                             int D = 2);
 
     constexpr int MIN_ATT = 6, MAX_ATT = 10; // at least 6; +2 at a time; at 10 shift the timer and start again
     constexpr int SHIFT = 5; // frames (+84 ms): breaks the calibration aliases

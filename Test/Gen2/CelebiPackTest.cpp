@@ -467,3 +467,129 @@ void CelebiPackTest::misfitAttempts()
     qInfo("misfits: %s; the other %d attempts: accepted at X 0 (Kenji 1, %d explained)", qPrintable(got), int(kept.size()),
           o.verdict.best.explained);
 }
+
+void CelebiPackTest::twoCarryClocks()
+{
+    // every representative clock has exactly its carries (the clock rule of carryRep), at minutes :01-:58 of hour 00
+    for (int p = 0; p < 2; p++)
+    {
+        for (int m = 0; m < 60; m++)
+        {
+            auto cr = carryRepPattern(0, m, CARRY2[p]);
+            if (m == 0 || m == 59) // s1m0h1 can't occur at :00 (as k 1), s0m1h1 at :59 (a minute carry needs c_s there)
+            {
+                continue;
+            }
+            QVERIFY(cr);
+            int Oh = cr->offset[0], Om = cr->offset[1], Os = cr->offset[2];
+            int cs = cr->rtc[0], cm = cr->rtc[1], ch = cr->rtc[2];
+            int c_s = cs + Os >= 60, c_m = cm + Om + c_s >= 60, c_h = ch + Oh + c_m >= 24;
+            QVERIFY(c_s == CARRY2[p][0] && c_m == CARRY2[p][1] && c_h == CARRY2[p][2]);
+            int t = (ch * 3600 + cm * 60 + cs + Oh * 3600 + Om * 60 + Os) % 86400;
+            QCOMPARE(t / 60, m); // in-game 00:m
+        }
+    }
+    // the tool's own classes are unchanged by the refactor (CARRY[k] through carryRepNear)
+    for (int k : { 0, 1, 3 })
+    {
+        QVERIFY(carryRepNear(0, 13, k));
+    }
+    QVERIFY(!carryRepNear(0, 13, 2));
+    CrystalSave tpl(toolSave(standard(), 2));
+    auto jobs = twoCarryJobs(tpl, readMinimal(tpl), { 1, 2 }, -40, 40, 3);
+    QCOMPARE(jobs.size(), std::size_t(2 * 2 * 81));
+    QCOMPARE(jobs.front().key, std::string("c2_1_0_00_-40"));
+    QCOMPARE(jobs.back().key, std::string("c2_2_1_00_+40"));
+    // attempts at another hour, or no grids: unknown
+    Attempt a;
+    a.ingame = "01:03";
+    QVERIFY(!attemptsTwoCarry({ a }, { { "c2_1_0_00_+00", Grid { 0, 0, { 0x1234 } } } })[0].has_value());
+    a.ingame = "00:03";
+    QVERIFY(!attemptsTwoCarry({ a }, {})[0].has_value());
+}
+
+void CelebiPackTest::twoCarryAttempts()
+{
+    QString dirs = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PACK");
+    std::string dir;
+    for (const QString &d : dirs.split(':', Qt::SkipEmptyParts))
+    {
+        std::ifstream mf(fs::path(d.toStdString()) / "manifest.json");
+        if (mf.good() && json::parse(mf).value("lang", "") == "fr" && fs::exists(fs::path(d.toStdString()) / "r11" / "twocarry.grids"))
+        {
+            dir = d.toStdString();
+        }
+    }
+    if (dir.empty())
+    {
+        QSKIP("POKEFINDERPLUS_GEN2_PACK has no FR pack with r11/twocarry.grids");
+    }
+    Visible v = standard();
+    v.raikou = v.entei = true;
+    auto [p, err] = loadPack(dir, v);
+    QVERIFY2(p, err.c_str());
+    QCOMPARE(p->twoCarry.size(), std::size_t(2 * 2 * 81));
+    const std::vector<std::pair<const char *, std::array<int, 6>>> r1
+        = { { "00:03", { 103, 66, 70, 71, 71, 71 } }, { "00:06", { 106, 65, 73, 73, 73, 70 } }, { "00:08", { 109, 65, 74, 74, 74, 70 } },
+            { "00:10", { 106, 65, 73, 73, 73, 70 } }, { "00:13", { 101, 72, 67, 69, 69, 68 } }, { "00:16", { 100, 66, 65, 65, 65, 71 } },
+            { "00:19", { 104, 69, 67, 71, 71, 66 } }, { "00:21", { 108, 65, 71, 67, 67, 72 } }, { "00:24", { 104, 70, 71, 72, 72, 66 } },
+            { "00:27", { 103, 66, 66, 68, 68, 71 } } };
+    std::vector<Attempt> all;
+    for (const auto &[t, st] : r1)
+    {
+        Attempt x;
+        x.ingame = t;
+        x.stats = st;
+        all.push_back(x);
+    }
+    // the three misfits fit no calibration grid but a two-carry one (t36 S1: s1m0h1 / s0m1h1 at X 0, errors <= 1)
+    auto fits = attemptsFit(all, p->cal, p->flag);
+    auto two = attemptsTwoCarry(all, p->twoCarry);
+    QString line;
+    for (std::size_t i = 0; i < all.size(); i++)
+    {
+        QVERIFY(two[i].has_value());
+        if (fits[i] == false && two[i] == true)
+        {
+            line += QString::fromStdString(all[i].ingame) + " ";
+        }
+    }
+    QCOMPARE(line, QString("00:06 00:08 00:10 "));
+    // one grid recomputed from the title ROM equals the pack's, and gives 00:08 with exact presses (t36: s1m0h1 X 0 (0, 0, 0))
+    QString roms = qEnvironmentVariable("POKEFINDERPLUS_GBC_ROMS");
+    RomPtr rom;
+    for (const QString &r : roms.split(':', Qt::SkipEmptyParts))
+    {
+        std::error_code ec;
+        for (const auto &e : fs::recursive_directory_iterator(r.toStdString(), ec))
+        {
+            if (!rom && e.is_regular_file() && e.file_size() >= 0x100000 && e.file_size() <= 0x200000)
+            {
+                std::ifstream f(e.path(), std::ios::binary);
+                auto b = std::make_shared<const Bytes>(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+                if (sha1Hex(*b) == p->manifest.value("rom_sha1", ""))
+                {
+                    rom = b;
+                }
+            }
+        }
+    }
+    if (!rom)
+    {
+        qInfo("two-carry: misfits %s fit the pack's grids (no FR ROM: grid not recomputed)", qPrintable(line));
+        return;
+    }
+    CrystalSave tpl(toolSave(v, 2));
+    for (const auto &j : twoCarryJobs(tpl, readMinimal(tpl), { 1 }, 0, 0, 3))
+    {
+        Grid g = gridX(rom, j.sram, j.rtc, p->plan, 0, 0, CAL_FINAL, j.X, j.D);
+        QVERIFY(p->twoCarry.contains(j.key));
+        QVERIFY(g.dv == p->twoCarry.at(j.key).dv);
+        if (j.k == 0)
+        {
+            QVERIFY(dvCands(all[2].stats).contains(g.at(0, 0, 0)));
+        }
+    }
+    qInfo("two-carry: misfits %s fit the pack's grids; K1 X 0 grids recomputed from the ROM = the pack's; 00:08 at exact presses",
+          qPrintable(line));
+}

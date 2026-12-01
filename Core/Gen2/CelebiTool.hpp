@@ -106,6 +106,13 @@ namespace Gen2
     /// "clock past day 140" grids in `flag`) give its Celebi within the grids' press errors? nullopt when no grid of that hour is
     /// there yet (the ROM path before its first calibration). An attempt that fits nothing has mistyped stats or missed presses.
     std::vector<std::optional<bool>> attemptsFit(const std::vector<Attempt> &attempts, const GridCache &cal, const GridCache &flag = {});
+    /// PokeFinderPlus: per attempt, does a hour-00 two-carry grid (CARRY2, `two`: keys c2_...) give its Celebi? nullopt for an
+    /// attempt at another hour, or when `two` is empty. An attempt that fits no calibration grid but fits one of these had exact
+    /// enough presses and a reset second on the wrong side of the save's seconds carry.
+    std::vector<std::optional<bool>> attemptsTwoCarry(const std::vector<Attempt> &attempts, const GridCache &two);
+    /// PokeFinderPlus: computes the hour-00 two-carry grids (twoCarryJobs, D = accuracy) into `cache` (needs the ROM).
+    bool twoCarryGrids(const RomPtr &rom, const Plan &p, const Visible &v, int accuracy, GridCache &cache, int threads = 0,
+                       const Progress &progress = {}, const Cancel *cancel = nullptr);
 
     struct CalOutcome
     {

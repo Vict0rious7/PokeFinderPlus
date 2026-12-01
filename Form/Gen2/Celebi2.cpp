@@ -817,6 +817,29 @@ void Celebi2::addCalAttempt()
         return;
     }
     calAttempts.push_back(a);
+    if (auto fits = calFits(); calResetLine(fits).back()) // PokeFinderPlus: exact presses, reset second past the save's seconds carry
+    {
+        int was = resetSecond;
+        resetSecond = resetAdvice == 0 ? 28 : 12;
+        resetAdvice++;
+        if (QMessageBox::question(this, tr("Calibration"),
+                                  (resetAdvice <= 2 ? tr("This Celebi fits your presses, but on a clock your plans don't cover: your reset "
+                                                         "moment is right on your save's seconds line.\n\nFrom now on, reset %1, not "
+                                                         "%2 s.")
+                                                          .arg(resetText())
+                                                          .arg(was)
+                                                    : tr("This Celebi again fits a clock your plans don't cover. Check that you count "
+                                                         "the seconds from the moment the Pokégear minute changes, and reset %1.")
+                                                          .arg(resetText()))
+                                      + "\n\n" + tr("Leave this attempt out?"))
+            == QMessageBox::Yes)
+        {
+            calAttempts.pop_back();
+        }
+        save();
+        refresh();
+        return;
+    }
     if (calFits().back() == false
         && QMessageBox::question(this, tr("Calibration"),
                                  tr("No Celebi fits these stats at any timer offset. Check them: if they are right, a press was off "
@@ -858,6 +881,11 @@ void Celebi2::runCalibration()
     {
         QMessageBox::information(this, tr("Calibration"), tr("At least %1 attempts.").arg(MIN_ATT));
         return;
+    }
+    if (auto line = calResetLine(calFits()); resetAdvice == 0 && std::count(line.begin(), line.end(), true) > 0)
+    {
+        resetSecond = 28; // two-carry attempts not seen at Add (a reopened session): the first move, as Add would make it
+        resetAdvice = 1;
     }
     RomPtr rom = files ? files->rom : nullptr;
     Plan p = *plan;
@@ -969,6 +997,23 @@ void Celebi2::choosePack()
     }
     save();
     refresh();
+}
+
+std::vector<bool> Celebi2::calResetLine(const std::vector<std::optional<bool>> &fits)
+{
+    static const GridCache none;
+    auto two = attemptsTwoCarry(calAttempts, reloadPack() ? pack->twoCarry : none);
+    std::vector<bool> out;
+    for (std::size_t i = 0; i < calAttempts.size(); i++)
+    {
+        out.push_back(i < fits.size() && fits[i] == false && i < two.size() && two[i] == true);
+    }
+    return out;
+}
+
+QString Celebi2::resetText() const
+{
+    return tr("about %1 s after the Pokégear minute changes").arg(resetSecond);
 }
 
 std::vector<std::optional<bool>> Celebi2::calFits()
@@ -1614,6 +1659,8 @@ json Celebi2::toJson() const
     }
     j["hunt_attempts"] = hunt;
     j["carry_evidence"] = Gen2::toJson(carryBase);
+    j["reset_second"] = resetSecond;
+    j["reset_advice"] = resetAdvice;
     j["history"] = history;
     if (!packDir.isEmpty())
     {
@@ -1655,6 +1702,8 @@ void Celebi2::fromJson(const json &j)
         huntAttempts.push_back(huntAttemptFromJson(a));
     }
     carryBase = carryEvidenceFromJson(j.value("carry_evidence", json::object()));
+    resetSecond = j.value("reset_second", 20);
+    resetAdvice = j.value("reset_advice", 0);
     carryModelsCache.reset();
     carryModelsKey.clear();
     history = j.value("history", json::array());
@@ -1864,6 +1913,8 @@ void Celebi2::newSession()
     calAttempts.clear();
     huntAttempts.clear();
     carryBase = {};
+    resetSecond = 20;
+    resetAdvice = 0;
     history = json::array();
     session = Session();
     clearAfterOptions();
@@ -1970,7 +2021,7 @@ void Celebi2::refreshGenerator()
         char rule = calResult->band ? calResult->band->rule : 'A';
         infoKenji->setText(setup->kenji == 1 ? "1" : "≥2");
         infoCarry->setText(QString::number(setup->k));
-        infoRule->setText(rule == 'A' ? tr("A (about 20 s after the minute changes)") : tr("B (right after the minute changes)"));
+        infoRule->setText(rule == 'A' ? tr("A (%1)").arg(resetText()) : tr("B (right after the minute changes)"));
         // PokeFinderPlus: the hunt window. Plans are the same at any hour 00-03 for a carry class (FR hunt 2026-11-30); with no
         // minute carry, minutes from noMinuteCarryFrom keep the class; with one, stay at the calibration's hour and minutes.
         auto from = noMinuteCarryFrom(*calResult, calAttempts);
@@ -1995,7 +2046,9 @@ void Celebi2::refreshGenerator()
 void Celebi2::refreshCal()
 {
     auto fits = calFits();
-    int misfits = static_cast<int>(std::count(fits.begin(), fits.end(), false));
+    auto line = calResetLine(fits);
+    int resetLines = static_cast<int>(std::count(line.begin(), line.end(), true));
+    int misfits = static_cast<int>(std::count(fits.begin(), fits.end(), false)) - resetLines;
     calModel->removeRows(0, calModel->rowCount());
     for (int i = 0; i < static_cast<int>(calAttempts.size()); i++)
     {
@@ -2008,7 +2061,7 @@ void Celebi2::refreshCal()
             const std::string &n = calResult->verdict.best.errorNote[i];
             best = n.empty() ? tr("Yes") : n == "none" ? tr("No") : QString::fromStdString(n);
         }
-        QString any = !fits[i] ? QString() : *fits[i] ? tr("Yes") : tr("No");
+        QString any = line[i] ? tr("Reset") : !fits[i] ? QString() : *fits[i] ? tr("Yes") : tr("No");
         QList<QStandardItem *> row = { cell(QString::fromStdString(a.ingame), hm(a.ingame)), cell(QString(QChar(a.reset))) };
         for (int v : a.stats)
         {
@@ -2083,11 +2136,18 @@ void Celebi2::refreshCal()
             break;
         case CalState::ShiftTimer:
             // the attempts that fit nothing come first: without them the round may be conclusive (Victor, 2026-12-01)
-            p << (misfits ? tr("Not conclusive.")
-                          : tr("Not conclusive: New Round (timer %1, %2 new attempts). If this repeats, check Settings.")
-                                .arg(signedMs(framesToMs(SHIFT)))
-                                .arg(MIN_ATT));
+            p << (misfits || resetLines ? tr("Not conclusive.")
+                                        : tr("Not conclusive: New Round (timer %1, %2 new attempts). If this repeats, check Settings.")
+                                              .arg(signedMs(framesToMs(SHIFT)))
+                                              .arg(MIN_ATT));
             break;
+        }
+        if (resetLines && r.state != CalState::Accepted)
+        {
+            p << tr("%n attempt(s) fit a clock your plans don't cover (Any Fit: Reset): remove them, reset %1 from now on, and "
+                    "calibrate again.",
+                    "", resetLines)
+                     .arg(resetText());
         }
         if (misfits && r.state != CalState::Accepted)
         {
@@ -2103,6 +2163,10 @@ void Celebi2::refreshCal()
                           .arg(m1->N)
                           .arg(m1->normal));
         }
+    }
+    if (resetAdvice > 0 && plan)
+    {
+        p.prepend(tr("Reset %1.").arg(resetText())); // the tool moved the reset second (two-carry attempts)
     }
     calText->setText(p.join("\n"));
 }
