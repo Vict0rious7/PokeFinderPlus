@@ -16,8 +16,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
- * PokeFinderPlus: new file. Gen 2: shiny GS Ball Celebi in Pokémon Crystal (3DS Virtual Console). One window, the
- * steps of SPEC v0.6: game files and options, calibration, plans 1 and 2, the hunt with the switch rule, re-saves.
+ * PokeFinderPlus: new file. Gen 2: shiny GS Ball Celebi in Pokémon Crystal (3DS Virtual Console). The steps of SPEC v0.6
+ * (game files and options, calibration, plans 1 and 2, the hunt with the switch rule, re-saves) in a base-style window:
+ * Generator (setup, the phases of each plan), then Searcher (calibration and hunt attempts side by side).
  */
 
 #ifndef CELEBI2_HPP
@@ -43,9 +44,9 @@ class QProgressBar;
 class QPushButton;
 class QSpinBox;
 class QTabWidget;
-class QTableWidget;
-class QTextBrowser;
+class QStandardItemModel;
 class QThread;
+class TableView;
 
 /**
  * @brief Shiny GS Ball Celebi (Crystal, 3DS Virtual Console): calibration, plans, hunt advice.
@@ -97,63 +98,57 @@ private:
     std::shared_ptr<std::atomic<int>> progressDone, progressTotal;
     QString workName;
 
-    // ---- widgets
+    // ---- widgets (as Form/Gen3/Static3.ui: Generator, then Searcher; the Searcher as Form/Gen4/IDs4.ui)
     QTabWidget *tabs;
-    QLabel *status;
     QProgressBar *progress;
     QPushButton *cancel;
-
-    // setup
-    QLabel *filesLabel;
     QComboBox *languageBox;
-    QComboBox *textSpeed, *sound, *accuracyBox;
-    QSpinBox *frame, *timerMsBox;
+
+    // generator: RNG Info, Settings, Plan, the phases of the chosen plan
+    QLabel *filesLabel;
+    QLabel *packLabel;
+    QSpinBox *timerMsBox;
+    QComboBox *accuracyBox;
+    QComboBox *genPlan; // Calibration, Plan 1, Plan 2
+    QPushButton *generate, *send;
+    QComboBox *textSpeed, *sound;
+    QSpinBox *frame;
     QComboBox *roamers; // PokeFinderPlus: 0 / 1 / 2 roaming (1 = the packs' one-roamer variant, Entei only)
     QCheckBox *swarm;
-    QLabel *packStandard; // the pack's fixed settings, shown instead of asking for them
+    QLabel *packHoursLabel, *packHours; // the pack's in-game hours (attempts at 00:00-03:59)
     QLineEdit *playTimeEdit;
-    QLabel *playTimeWarn;
-    QPushButton *start;
-    QLabel *sessionLabel;
-    QLabel *packLabel;
+    QLabel *infoKenji, *infoCarry, *infoRule, *infoTimer, *infoHunt, *infoPresses, *infoGrids;
+    QStandardItemModel *phaseModel;
+    TableView *phaseTable;
 
-    // calibrate
-    QTableWidget *calPhases;
-    QTableWidget *calTable;
+    // searcher: calibration
     QSpinBox *calStats[6];
     QLineEdit *calTime;
     QComboBox *calReset;
     QPushButton *calAdd, *calRemove, *calRun, *calNewRound;
-    QTextBrowser *calText;
+    QLabel *calText;
+    QStandardItemModel *calModel;
+    TableView *calTable;
 
-    // plans
-    QTextBrowser *planSetup;
-    QPushButton *planRun;
-    QTableWidget *planPhases[2];
-    QLabel *planLabel[2];
-    QTextBrowser *planText;
-
-    // hunt
+    // searcher: hunt
     QComboBox *huntPlan;
     QSpinBox *huntStats[6];
     QSpinBox *huntMoved;
     QPushButton *huntAdd, *huntRemove, *huntResave, *huntRecal;
-    QTableWidget *huntTable;
-    QTextBrowser *huntText;
+    QLabel *huntText;
+    QStandardItemModel *huntModel;
+    TableView *huntTable;
 
     // ---- building
-    QWidget *setupTab();
-    QWidget *calibrateTab();
-    QWidget *plansTab();
-    QWidget *huntTab();
-    QWidget *helpTab();
-    QWidget *phaseButtons(int which);
+    QWidget *generatorTab();
+    QWidget *searcherTab();
 
     // ---- actions
     void loadFiles(const QString &kind);
     bool readFiles(const QString &kind, const QStringList &paths, QString &error);
     void readOptions();
     void startSession();
+    void generateClicked(); // Generate: options and plan (Start), or the plan search / advice grids for plans 1 / 2
     void addCalAttempt();
     void removeCalAttempt();
     void runCalibration();
@@ -176,7 +171,7 @@ private:
     QString filesProblem() const; // why Start is refused for these files (unknown ROM, language mismatch); empty if fine
     void refresh();
     void refreshCal();
-    void refreshPlans();
+    void refreshGenerator();
     void refreshHunt();
     std::vector<Gen2::TimerRow> phasesOf(int which) const;
     std::string gameLang() const; // the ROM's language, or the language chosen for a pack with no ROM

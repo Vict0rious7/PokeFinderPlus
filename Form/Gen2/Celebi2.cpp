@@ -22,6 +22,7 @@
 #include "Celebi2.hpp"
 #include <Core/Gen2/VcInputs.hpp>
 #include <Core/Gen6/XYTid.hpp>
+#include <Form/Controls/TableView.hpp>
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -45,12 +46,10 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
-#include <QScrollArea>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QTabWidget>
-#include <QTableWidget>
-#include <QTextBrowser>
 #include <QThread>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -75,11 +74,6 @@ namespace
         }
         QByteArray b = f.readAll();
         return Bytes(b.begin(), b.end());
-    }
-
-    QString esc(const QString &s)
-    {
-        return s.toHtmlEscaped();
     }
 
     QString signedMs(int ms)
@@ -107,20 +101,53 @@ namespace
         return QString::number(v.size()) + "/60";
     }
 
-    QTableWidget *phaseTable()
+    QStandardItem *cell(const QString &text, const QVariant &sort = {})
     {
-        auto *t = new QTableWidget(0, 3);
-        t->setHorizontalHeaderLabels({ QObject::tr("Press"), QObject::tr("Phase"), QObject::tr("Frame") }); // beep = press frame
-        t->verticalHeader()->setVisible(false);
-        t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        t->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        t->setMinimumHeight(180);
-        return t;
+        auto *i = new QStandardItem(text);
+        i->setData(sort.isValid() ? sort : QVariant(text), Qt::UserRole);
+        i->setEditable(false);
+        return i;
     }
 
-    void fillPhases(QTableWidget *t, const std::vector<TimerRow> &rows)
+    /// A results table as Form/Gen2/IDs2.cpp: short headers, sortable by clicking a header.
+    TableView *table(QStandardItemModel *model, const QStringList &headers)
     {
-        t->setRowCount(static_cast<int>(rows.size()));
+        model->setHorizontalHeaderLabels(headers);
+        model->setSortRole(Qt::UserRole);
+        auto *view = new TableView;
+        view->setModel(model);
+        view->setSortingEnabled(true);
+        view->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
+        view->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        view->setSelectionBehavior(QAbstractItemView::SelectRows);
+        view->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        return view;
+    }
+
+    /// Rows refilled: sorted again by the header's column; each row's first cell keeps its attempt index (Qt::UserRole + 1).
+    void resort(TableView *view, QStandardItemModel *model)
+    {
+        auto *h = view->horizontalHeader();
+        if (h->sortIndicatorSection() >= 0)
+        {
+            model->sort(h->sortIndicatorSection(), h->sortIndicatorOrder());
+        }
+    }
+
+    std::vector<int> selectedAttempts(TableView *view, QStandardItemModel *model)
+    {
+        std::vector<int> r;
+        for (const auto &i : view->selectionModel()->selectedRows())
+        {
+            r.push_back(model->item(i.row(), 0)->data(Qt::UserRole + 1).toInt());
+        }
+        std::sort(r.rbegin(), r.rend());
+        return r;
+    }
+
+    void fillPhases(QStandardItemModel *m, const std::vector<TimerRow> &rows)
+    {
+        m->removeRows(0, m->rowCount());
         for (int i = 0; i < static_cast<int>(rows.size()); i++)
         {
             const auto &r = rows[i];
@@ -129,11 +156,9 @@ namespace
             {
                 press = QObject::tr("Info box A");
             }
-            QStringList cells = { press, QString::number(r.phase), QString::number(r.gbFrame) };
-            for (int c = 0; c < 3; c++)
-            {
-                t->setItem(i, c, new QTableWidgetItem(cells[c]));
-            }
+            QList<QStandardItem *> row
+                = { cell(press, i), cell(QString::number(r.phase), r.phase), cell(QString::number(r.gbFrame), r.gbFrame) };
+            m->appendRow(row);
         }
     }
 
@@ -144,6 +169,45 @@ namespace
         s->setMinimumWidth(60);
         return s;
     }
+
+    /// The six stat boxes (labels above) of an attempt, as one row of the RNG Info grid.
+    void statRow(QGridLayout *g, int row, QSpinBox *boxes[6])
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            g->addWidget(new QLabel(STAT_NAMES[i]), row, i);
+            boxes[i] = statBox();
+            g->addWidget(boxes[i], row + 1, i);
+        }
+    }
+
+    void evenColumns(QGridLayout *g)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            g->setColumnStretch(i, 1);
+        }
+    }
+
+    QLabel *resultLine()
+    {
+        auto *l = new QLabel;
+        l->setWordWrap(true);
+        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        return l;
+    }
+
+    QString signedInt(int v)
+    {
+        return (v >= 0 ? "+" : "") + QString::number(v);
+    }
+
+    /// After two re-saves (the core's RESAVE_HINT, in plain words).
+    QString resaveHint()
+    {
+        return QObject::tr("Two re-saves without the shiny: if you tend to be late or early on one press (often YES, right after "
+                           "the 6th prompt), practise it in PokeTimerPlus. The tool can't see a steady delay on one press.");
+    }
 }
 
 Celebi2::Celebi2(QWidget *parent) :
@@ -151,35 +215,55 @@ Celebi2::Celebi2(QWidget *parent) :
 {
     setAttribute(Qt::WA_QuitOnClose, false);
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(tr("Gen 2: shiny Celebi (Crystal, 3DS Virtual Console)"));
-    resize(980, 760);
+    setWindowTitle(tr("Gen 2 Celebi"));
+    resize(1100, 720);
 
     auto *layout = new QVBoxLayout(this);
+    // as Form/Gen2/IDs2.cpp: the game and its language on top; the session file next to it
+    auto *top = new QHBoxLayout;
+    languageBox = new QComboBox;
+    languageBox->addItem(tr("Choose…"), QString());
+    for (const char *code : { "fr", "de", "it", "es", "en" })
+    {
+        languageBox->addItem(QString::fromStdString(languageName(code)), QString::fromLatin1(code));
+    }
+    connect(languageBox, &QComboBox::currentIndexChanged, this, [this] {
+        chosenLang = languageBox->currentData().toString();
+        refresh();
+    });
+    auto *openB = new QPushButton(tr("Open…"));
+    auto *newB = new QPushButton(tr("New…"));
+    auto *exportB = new QPushButton(tr("Export…"));
+    connect(openB, &QPushButton::clicked, this, &Celebi2::openSession);
+    connect(newB, &QPushButton::clicked, this, &Celebi2::newSession);
+    connect(exportB, &QPushButton::clicked, this, &Celebi2::exportSession);
+    top->addWidget(new QLabel(tr("Crystal (3DS VC)")));
+    top->addWidget(languageBox);
+    top->addStretch();
+    top->addWidget(new QLabel(tr("Session")));
+    top->addWidget(openB);
+    top->addWidget(newB);
+    top->addWidget(exportB);
+    layout->addLayout(top);
+
     tabs = new QTabWidget;
-    tabs->addTab(setupTab(), tr("1. Setup"));
-    tabs->addTab(calibrateTab(), tr("2. Calibrate"));
-    tabs->addTab(plansTab(), tr("3. Plans"));
-    tabs->addTab(huntTab(), tr("4. Hunt"));
-    tabs->addTab(helpTab(), tr("Help"));
-    layout->addWidget(tabs);
+    tabs->addTab(generatorTab(), tr("Generator"));
+    tabs->addTab(searcherTab(), tr("Searcher"));
+    layout->addWidget(tabs, 1);
 
     auto *bar = new QHBoxLayout;
-    status = new QLabel;
-    status->setWordWrap(true);
     progress = new QProgressBar;
-    progress->setMaximumWidth(260);
     progress->setVisible(false);
-    cancel = new QPushButton(tr("Stop"));
+    cancel = new QPushButton(tr("Cancel"));
     cancel->setVisible(false);
     connect(cancel, &QPushButton::clicked, this, [this] {
         if (cancelFlag)
         {
-            cancelFlag->store(true);
-            status->setText(tr("Stopping after the jobs in progress (a few seconds); finished work is kept."));
+            cancelFlag->store(true); // stops after the jobs in progress; finished work is kept
+            progress->setFormat(tr("Stopping…"));
         }
     });
-    bar->addWidget(status, 1);
-    bar->addWidget(progress);
+    bar->addWidget(progress, 1);
     bar->addWidget(cancel);
     layout->addLayout(bar);
 
@@ -208,11 +292,11 @@ Celebi2::Celebi2(QWidget *parent) :
         {
             double rate = (d - d0) / (clock->elapsed() / 1000.0);
             int left = static_cast<int>((t - d) / std::max(rate, 1e-6));
-            eta = tr(", about %1 min left").arg(std::max(1, (left + 59) / 60));
+            eta = tr(" (%1 min)").arg(std::max(1, (left + 59) / 60));
         }
         if (!cancelFlag || !cancelFlag->load())
         {
-            status->setText(tr("%1: %2 / %3%4").arg(workName).arg(d).arg(t).arg(eta));
+            progress->setFormat(tr("%1: %v / %m%2").arg(workName, eta));
         }
     });
     timer->start(500);
@@ -244,7 +328,6 @@ void Celebi2::closeEvent(QCloseEvent *event)
     if (worker)
     {
         cancelFlag->store(true);
-        status->setText(tr("Stopping…"));
         worker->wait();
     }
     save();
@@ -253,43 +336,60 @@ void Celebi2::closeEvent(QCloseEvent *event)
 
 // ====================================================================== tabs
 
-QWidget *Celebi2::setupTab()
+QWidget *Celebi2::generatorTab()
 {
     auto *w = new QWidget;
     auto *v = new QVBoxLayout(w);
+    auto *row = new QHBoxLayout;
 
-    auto *filesBox = new QGroupBox(tr("Game Files"));
-    auto *fl = new QVBoxLayout(filesBox);
-    auto *fb = new QHBoxLayout;
-    auto *romButton = new QPushButton(tr("ROM: .gbc (Recommended)…"));
-    auto *cia = new QPushButton(tr("Decrypted CIA…"));
-    romButton->setDefault(true);
-    romButton->setFocus();
-    connect(romButton, &QPushButton::clicked, this, [this] { loadFiles("rom"); });
-    connect(cia, &QPushButton::clicked, this, [this] { loadFiles("cia"); });
-    fb->addWidget(romButton);
-    fb->addWidget(cia);
-    fb->addStretch();
-    fl->addLayout(fb);
-    filesLabel = new QLabel(tr("No game files yet."));
-    filesLabel->setWordWrap(true);
-    filesLabel->setTextFormat(Qt::RichText);
-    fl->addWidget(filesLabel);
-    auto *langRow = new QFormLayout;
-    languageBox = new QComboBox;
-    languageBox->addItem(tr("Choose…"), QString());
-    for (const char *code : { "fr", "de", "it", "es", "en" })
-    {
-        languageBox->addItem(QString::fromStdString(languageName(code)), QString::fromLatin1(code));
-    }
-    connect(languageBox, &QComboBox::currentIndexChanged, this, [this] {
-        chosenLang = languageBox->currentData().toString();
-        refresh();
-    });
-    langRow->addRow(tr("Language"), languageBox);
-    fl->addLayout(langRow);
-    v->addWidget(filesBox);
+    // ---- RNG Info: game files, timer, plan; Generate at the bottom
+    auto *info = new QGroupBox(tr("RNG Info"));
+    auto *g = new QGridLayout(info);
+    auto *packB = new QPushButton(tr("Pack…"));
+    connect(packB, &QPushButton::clicked, this, &Celebi2::choosePack);
+    packLabel = new QLabel;
+    g->addWidget(new QLabel(tr("Pack")), 0, 0);
+    g->addWidget(packLabel, 0, 1);
+    g->addWidget(packB, 0, 2);
+    auto *romB = new QPushButton(tr("ROM…"));
+    auto *ciaB = new QPushButton(tr("CIA…"));
+    connect(romB, &QPushButton::clicked, this, [this] { loadFiles("rom"); });
+    connect(ciaB, &QPushButton::clicked, this, [this] { loadFiles("cia"); });
+    filesLabel = new QLabel;
+    auto *fileButtons = new QHBoxLayout;
+    fileButtons->addWidget(romB);
+    fileButtons->addWidget(ciaB);
+    g->addWidget(new QLabel(tr("ROM")), 1, 0);
+    g->addWidget(filesLabel, 1, 1);
+    g->addLayout(fileButtons, 1, 2);
+    timerMsBox = new QSpinBox;
+    timerMsBox->setRange(-5000, 20000);
+    timerMsBox->setSuffix(" ms");
+    timerMsBox->setValue(0);
+    g->addWidget(new QLabel(tr("Calibration")), 2, 0);
+    g->addWidget(timerMsBox, 2, 1, 1, 2);
+    accuracyBox = new QComboBox;
+    accuracyBox->addItem(tr("±3 frames"), 3);
+    accuracyBox->addItem(tr("±2 frames"), 2);
+    g->addWidget(new QLabel(tr("Accuracy")), 3, 0);
+    g->addWidget(accuracyBox, 3, 1, 1, 2);
+    genPlan = new QComboBox;
+    genPlan->addItems({ tr("Calibration"), tr("Plan 1"), tr("Plan 2") });
+    connect(genPlan, &QComboBox::currentIndexChanged, this, [this] { refreshGenerator(); });
+    g->addWidget(new QLabel(tr("Plan")), 4, 0);
+    g->addWidget(genPlan, 4, 1, 1, 2);
+    generate = new QPushButton(tr("Generate"));
+    send = new QPushButton(tr("Send"));
+    connect(generate, &QPushButton::clicked, this, &Celebi2::generateClicked);
+    connect(send, &QPushButton::clicked, this, [this] { sendPhases(genPlan->currentIndex(), false); });
+    auto *buttons = new QHBoxLayout;
+    buttons->addWidget(generate);
+    buttons->addWidget(send);
+    g->addLayout(buttons, 5, 0, 1, 3);
+    g->setRowStretch(6, 1);
+    row->addWidget(info);
 
+    // ---- Settings: the game's options and the save
     auto *opts = new QGroupBox(tr("Settings"));
     auto *form = new QFormLayout(opts);
     textSpeed = new QComboBox;
@@ -307,275 +407,121 @@ QWidget *Celebi2::setupTab()
     roamers->addItem("1", 1);
     roamers->addItem("2", 2);
     swarm = new QCheckBox(tr("Swarm"));
-    packStandard = new QLabel;
     playTimeEdit = new QLineEdit;
-    playTimeEdit->setPlaceholderText(tr("h:mm, e.g. 42:17"));
-    playTimeWarn = new QLabel;
-    playTimeWarn->setWordWrap(true);
-    connect(playTimeEdit, &QLineEdit::textChanged, this, [this](const QString &t) {
-        playTimeWarn->setText(t.trimmed().endsWith(":59")
-                                  ? tr("Play time minutes are 59: the hour rolls over during the run. Play one more minute and "
-                                       "save again before you start.")
-                                  : QString());
-    });
+    playTimeEdit->setPlaceholderText(tr("h:mm"));
+    packHoursLabel = new QLabel(tr("In-Game Time"));
+    packHours = new QLabel(tr("00:00–03:59"));
     form->addRow(tr("Text Speed"), textSpeed);
     form->addRow(tr("Sound"), sound);
     form->addRow(tr("Frame"), frame);
     form->addRow(tr("Roaming Beasts"), roamers);
     form->addRow(swarm);
-    form->addRow(packStandard);
     form->addRow(tr("Play Time"), playTimeEdit);
-    form->addRow(playTimeWarn);
-    v->addWidget(opts);
+    form->addRow(packHoursLabel, packHours);
+    row->addWidget(opts);
 
-    auto *you = new QGroupBox(tr("Timer"));
-    auto *yf = new QFormLayout(you);
-    accuracyBox = new QComboBox;
-    accuracyBox->addItem(tr("±3 frames"), 3);
-    accuracyBox->addItem(tr("±2 frames"), 2);
-    timerMsBox = new QSpinBox;
-    timerMsBox->setRange(-5000, 20000);
-    timerMsBox->setSuffix(" ms");
-    timerMsBox->setValue(0);
-    yf->addRow(tr("Accuracy"), accuracyBox);
-    yf->addRow(tr("Calibration"), timerMsBox);
-    v->addWidget(you);
-
-    auto *sb = new QHBoxLayout;
-    start = new QPushButton(tr("Start"));
-    connect(start, &QPushButton::clicked, this, &Celebi2::startSession);
-    auto *openB = new QPushButton(tr("Open session…"));
-    auto *newB = new QPushButton(tr("New session"));
-    auto *exportB = new QPushButton(tr("Export…"));
-    connect(openB, &QPushButton::clicked, this, &Celebi2::openSession);
-    connect(newB, &QPushButton::clicked, this, &Celebi2::newSession);
-    connect(exportB, &QPushButton::clicked, this, &Celebi2::exportSession);
-    sb->addWidget(start);
-    sb->addStretch();
-    sb->addWidget(openB);
-    sb->addWidget(newB);
-    sb->addWidget(exportB);
-    v->addLayout(sb);
-    sessionLabel = new QLabel;
-    sessionLabel->setWordWrap(true);
-    sessionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    v->addWidget(sessionLabel);
-
-    auto *pb = new QHBoxLayout;
-    auto *packB = new QPushButton(tr("Pack…"));
-    connect(packB, &QPushButton::clicked, this, &Celebi2::choosePack);
-    packLabel = new QLabel;
-    packLabel->setWordWrap(true);
-    pb->addWidget(packB);
-    pb->addWidget(packLabel, 1);
-    v->addLayout(pb);
-    v->addStretch();
-    return w;
-}
-
-QWidget *Celebi2::phaseButtons(int which)
-{
-    auto *w = new QWidget;
-    auto *h = new QHBoxLayout(w);
-    h->setContentsMargins(0, 0, 0, 0);
-    auto *send = new QPushButton(tr("Send to PokeTimerPlus"));
-    auto *copy = new QPushButton(tr("Copy"));
-    connect(send, &QPushButton::clicked, this, [this, which] { sendPhases(which, false); });
-    connect(copy, &QPushButton::clicked, this, [this, which] { sendPhases(which, true); });
-    h->addWidget(send);
-    h->addWidget(copy);
-    h->addStretch();
-    return w;
-}
-
-QWidget *Celebi2::calibrateTab()
-{
-    auto *w = new QWidget;
-    auto *v = new QVBoxLayout(w);
-    calPhases = phaseTable();
-    v->addWidget(calPhases);
-    v->addWidget(phaseButtons(0));
-
-    auto *entry = new QGroupBox(tr("Attempt"));
-    auto *g = new QGridLayout(entry);
-    for (int i = 0; i < 6; i++)
+    // ---- Plan: what the calibration found, for the plan chosen in RNG Info
+    auto *found = new QGroupBox(tr("Plan"));
+    auto *pf = new QFormLayout(found);
+    for (auto **l : { &infoKenji, &infoCarry, &infoRule, &infoTimer, &infoHunt, &infoPresses, &infoGrids })
     {
-        g->addWidget(new QLabel(STAT_NAMES[i]), 0, i);
-        calStats[i] = statBox();
-        g->addWidget(calStats[i], 1, i);
+        *l = new QLabel;
+        (*l)->setTextInteractionFlags(Qt::TextSelectableByMouse);
     }
-    g->addWidget(new QLabel(tr("Time")), 0, 6);
+    pf->addRow(tr("Kenji Class"), infoKenji);
+    pf->addRow(tr("Carry Class"), infoCarry);
+    pf->addRow(tr("Reset Rule"), infoRule);
+    pf->addRow(tr("PokeTimerPlus"), infoTimer);
+    pf->addRow(tr("Hunt Time"), infoHunt);
+    pf->addRow(tr("6th / YES / Final A"), infoPresses);
+    pf->addRow(tr("Advice Grids"), infoGrids);
+    row->addWidget(found, 1);
+    v->addLayout(row);
+
+    phaseModel = new QStandardItemModel(this);
+    phaseTable = table(phaseModel, { tr("Press"), tr("Phase"), tr("Frame") }); // beep = press frame
+    v->addWidget(phaseTable, 1);
+    return w;
+}
+
+QWidget *Celebi2::searcherTab()
+{
+    auto *w = new QWidget;
+    auto *grid = new QGridLayout(w);
+
+    // ---- Calibration
+    auto *cal = new QGroupBox(tr("Calibration"));
+    auto *cg = new QGridLayout(cal);
+    statRow(cg, 0, calStats);
+    cg->addWidget(new QLabel(tr("Time")), 2, 0);
     calTime = new QLineEdit("00:30"); // the packs' night block
-    calTime->setMaximumWidth(80);
-    g->addWidget(calTime, 1, 6);
-    g->addWidget(new QLabel(tr("Reset")), 0, 7);
+    cg->addWidget(calTime, 2, 1);
+    cg->addWidget(new QLabel(tr("Reset")), 2, 2);
     calReset = new QComboBox;
     calReset->addItems({ "A", "B" });
-    g->addWidget(calReset, 1, 7);
+    cg->addWidget(calReset, 2, 3);
     calAdd = new QPushButton(tr("Add"));
-    connect(calAdd, &QPushButton::clicked, this, &Celebi2::addCalAttempt);
-    g->addWidget(calAdd, 1, 8);
-    v->addWidget(entry);
-
-    calTable = new QTableWidget(0, 4);
-    calTable->setHorizontalHeaderLabels({ tr("Stats"), tr("Time"), tr("Reset"), tr("Note") });
-    calTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    calTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    calTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    v->addWidget(calTable);
-
-    auto *b = new QHBoxLayout;
     calRemove = new QPushButton(tr("Remove"));
-    calRun = new QPushButton(tr("Calibrate"));
     calNewRound = new QPushButton(tr("New Round"));
+    calRun = new QPushButton(tr("Calibrate"));
+    connect(calAdd, &QPushButton::clicked, this, &Celebi2::addCalAttempt);
     connect(calRemove, &QPushButton::clicked, this, &Celebi2::removeCalAttempt);
-    connect(calRun, &QPushButton::clicked, this, &Celebi2::runCalibration);
     connect(calNewRound, &QPushButton::clicked, this, &Celebi2::newCalRound);
-    b->addWidget(calRemove);
-    b->addStretch();
-    b->addWidget(calNewRound);
-    b->addWidget(calRun);
-    v->addLayout(b);
-    calText = new QTextBrowser;
-    v->addWidget(calText);
-    return w;
-}
+    connect(calRun, &QPushButton::clicked, this, &Celebi2::runCalibration);
+    auto *cb = new QHBoxLayout;
+    cb->addWidget(calAdd);
+    cb->addWidget(calRemove);
+    cb->addWidget(calNewRound);
+    cb->addWidget(calRun);
+    cg->addLayout(cb, 3, 0, 1, 6);
+    evenColumns(cg);
+    calText = resultLine();
+    calModel = new QStandardItemModel(this);
+    calTable = table(
+        calModel,
+        { tr("Time"), tr("Reset"), tr("HP"), tr("Atk"), tr("Def"), tr("SpA"), tr("SpD"), tr("Spe"), tr("Best Fit"), tr("Any Fit") });
 
-QWidget *Celebi2::plansTab()
-{
-    auto *w = new QWidget;
-    auto *v = new QVBoxLayout(w);
-    planSetup = new QTextBrowser;
-    planSetup->setMaximumHeight(140);
-    v->addWidget(planSetup);
-    auto *b = new QHBoxLayout;
-    planRun = new QPushButton(tr("Find plans 1 and 2"));
-    connect(planRun, &QPushButton::clicked, this, &Celebi2::runPlanSearch);
-    b->addWidget(planRun);
-    b->addStretch();
-    v->addLayout(b);
-    auto *grid = new QHBoxLayout;
-    for (int i = 0; i < 2; i++)
-    {
-        auto *box = new QGroupBox(tr("Plan %1").arg(i + 1));
-        auto *bl = new QVBoxLayout(box);
-        planLabel[i] = new QLabel;
-        planLabel[i]->setWordWrap(true);
-        bl->addWidget(planLabel[i]);
-        planPhases[i] = phaseTable();
-        bl->addWidget(planPhases[i]);
-        bl->addWidget(phaseButtons(i + 1));
-        grid->addWidget(box);
-    }
-    v->addLayout(grid);
-    planText = new QTextBrowser;
-    v->addWidget(planText);
-    return w;
-}
-
-QWidget *Celebi2::huntTab()
-{
-    auto *w = new QWidget;
-    auto *v = new QVBoxLayout(w);
-    auto *entry = new QGroupBox(tr("Attempt"));
-    auto *g = new QGridLayout(entry);
-    g->addWidget(new QLabel(tr("Plan")), 0, 0);
+    // ---- Hunt
+    auto *hunt = new QGroupBox(tr("Hunt"));
+    auto *hg = new QGridLayout(hunt);
+    statRow(hg, 0, huntStats);
+    hg->addWidget(new QLabel(tr("Plan")), 2, 0);
     huntPlan = new QComboBox;
     huntPlan->addItems({ "1", "2" });
-    g->addWidget(huntPlan, 1, 0);
-    for (int i = 0; i < 6; i++)
-    {
-        g->addWidget(new QLabel(STAT_NAMES[i]), 0, i + 1);
-        huntStats[i] = statBox();
-        g->addWidget(huntStats[i], 1, i + 1);
-    }
-    g->addWidget(new QLabel(tr("Timer Moved")), 0, 7);
+    hg->addWidget(huntPlan, 2, 1);
+    hg->addWidget(new QLabel(tr("Timer Moved")), 2, 2, 1, 2);
     huntMoved = new QSpinBox;
     huntMoved->setRange(-20, 20);
-    g->addWidget(huntMoved, 1, 7);
+    connect(huntMoved, &QSpinBox::valueChanged, this, [this] { refreshGenerator(); });
+    hg->addWidget(huntMoved, 2, 4);
     huntAdd = new QPushButton(tr("Add"));
-    connect(huntAdd, &QPushButton::clicked, this, &Celebi2::addHuntAttempt);
-    g->addWidget(huntAdd, 1, 8);
-    v->addWidget(entry);
-    huntTable = new QTableWidget(0, 4);
-    huntTable->setHorizontalHeaderLabels({ tr("Plan"), tr("Stats"), tr("Timer Moved"), tr("Note") });
-    huntTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    huntTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    huntTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    v->addWidget(huntTable);
-    auto *b = new QHBoxLayout;
     huntRemove = new QPushButton(tr("Remove"));
-    huntResave = new QPushButton(tr("I re-saved"));
     huntRecal = new QPushButton(tr("Recalibrate"));
+    huntResave = new QPushButton(tr("Re-save"));
+    connect(huntAdd, &QPushButton::clicked, this, &Celebi2::addHuntAttempt);
     connect(huntRemove, &QPushButton::clicked, this, &Celebi2::removeHuntAttempt);
-    connect(huntResave, &QPushButton::clicked, this, &Celebi2::resave);
     connect(huntRecal, &QPushButton::clicked, this, &Celebi2::recalibrate);
-    b->addWidget(huntRemove);
-    b->addStretch();
-    b->addWidget(huntRecal);
-    b->addWidget(huntResave);
-    v->addLayout(b);
-    huntText = new QTextBrowser;
-    v->addWidget(huntText);
-    return w;
-}
+    connect(huntResave, &QPushButton::clicked, this, &Celebi2::resave);
+    auto *hb = new QHBoxLayout;
+    hb->addWidget(huntAdd);
+    hb->addWidget(huntRemove);
+    hb->addWidget(huntRecal);
+    hb->addWidget(huntResave);
+    hg->addLayout(hb, 3, 0, 1, 6);
+    evenColumns(hg);
+    huntText = resultLine();
+    huntModel = new QStandardItemModel(this);
+    huntTable = table(huntModel, { tr("Plan"), tr("HP"), tr("Atk"), tr("Def"), tr("SpA"), tr("SpD"), tr("Spe"), tr("Moved"), tr("Note") });
 
-QWidget *Celebi2::helpTab()
-{
-    auto *t = new QTextBrowser;
-    t->setOpenExternalLinks(true);
-    t->setHtml(tr(R"(
-<h3>What you need</h3>
-<ul>
-<li>Pokémon Crystal on the 3DS Virtual Console, FR, DE, IT, ES or EN (JP is not supported).</li>
-<li><b>Your ROM</b> (.gbc), read on this computer only: a dump of Pokémon Crystal in your title's language. The tool recognises
-it and shows a check mark (✓ French, ✓ English Rev A, …). The ROM alone is enough: the Virtual Console patch never changes Celebi.
-Or a <b>decrypted CIA</b> of your VC title: the tool takes the ROM from inside it and also checks the emulator build.</li>
-<li><b>Only the VC title, no .gbc?</b> The ROM is inside the title's romfs, as <code>rom/&lt;code&gt;</code> (a file with no
-extension, for example <code>rom/CGBBYTF0.849</code> for French). With GodMode9 on your 3DS: open <i>[A:] SYSNAND SD</i> →
-<code>title</code> → <code>00040000</code> → your Crystal title's folder → <code>content</code>, press A on the <code>.app</code>
-file → <i>NCCH image options…</i> → <i>Mount image to drive</i>; open <code>romfs</code> → <code>rom</code>, press A on the
-file → <i>Copy to 0:/gm9/out</i>. On your computer, take that file from the SD card's <code>gm9/out</code> folder and choose it
-with <i>ROM: .gbc</i> (pick "All files" in the dialog, or rename it to .gbc). Or build a decrypted CIA in GodMode9 (press A on
-the title → <i>Build CIA (decrypted)</i>) and choose it with <i>Decrypted CIA</i>.</li>
-<li>PokeTimerPlus (3DS → Crystal VC Celebi), with your calibration in ms: the time from the Reset confirm to the game's first frame.</li>
-<li>A save on the tile below the shrine, facing it, walking (not on the bike), with the GS Ball in the bag (Kurt has given it back).
-Save once there. Don't save again during the hunt unless the tool tells you to re-save.</li>
-</ul>
-<h3>One attempt</h3>
-<ol>
-<li>Start the timer on the VC Reset confirm (HOME menu → Reset).</li>
-<li><b>CONTINUE</b> on the first beep; it has a window, the other presses are frame-exact.</li>
-<li><b>Info box A</b> on the next beep; hold it through the map load.</li>
-<li><b>Hold B</b> from right after the info box until the final A (it may start up to about 0.9 s after A is released).</li>
-<li>Text prompts 1 to 5: tap A firmly (spamming is fine) but <b>stop after the 5th box closes</b>.</li>
-<li><b>6th prompt</b>, <b>YES</b> and the <b>final A</b>: each on its beep.</li>
-<li>Catch Celebi. Note its six stats (summary screen, level 30) and the Pokégear time, then reset without saving.</li>
-</ol>
-<h3>The steps</h3>
-<ol>
-<li><b>Setup</b>: your files, the options you read in the game, your timer calibration.</li>
-<li><b>Calibrate</b>: 6 attempts on the calibration plan; add 2 at a time if asked; after 10 without a result, a new round with
-the timer moved +5 frames (+84 ms). Reset about 20 s after the Pokégear minute changes (rule A) unless told otherwise.</li>
-<li><b>Plans</b>: the tool searches plans 1 and 2 for your save (a few minutes to about 20), then the hunt-advice grids (about 20 min
-on 8 threads; start hunting plan 1 meanwhile). Set your new timer calibration as shown.</li>
-<li><b>Hunt</b>: enter each attempt; follow the advice (move your timer, switch to plan 2, re-save, recalibrate).</li>
-</ol>
-<h3>Limits (read before you start)</h3>
-<ul>
-<li>A player who is always late (or always early) by the same amount on one press is not detected; the tool may then move your
-timer or ask you to recalibrate. If you are told to recalibrate twice, check whether you press late on the prompts.</li>
-<li>For a few saves (3 of 60 hidden clock-seconds values), about 6–8% of attempts fall in another clock class whatever you do;
-the tool still plans for the likely one.</li>
-<li>After a re-save, hunt on a later in-game day (Pokégear weekday) than the re-save.</li>
-<li>Expected effort: median about 25–30 attempts in total (calibration included), 90% within 57–74.</li>
-<li>Steps that compute grids take minutes (about 17 min for a calibration or the hunt grids on 8 threads).</li>
-</ul>
-<h3>Report a problem</h3>
-<p>Setup → <i>Export for a report</i> writes your session (options, attempts, results; no game files and no file paths). Attach it
-to an issue on the PokeFinderPlus GitHub page.</p>
-)"));
-    return t;
+    // as Form/Gen4/IDs4.ui: the two boxes side by side, each table under its box
+    grid->addWidget(cal, 0, 0);
+    grid->addWidget(hunt, 0, 1);
+    grid->addWidget(calText, 1, 0);
+    grid->addWidget(huntText, 1, 1);
+    grid->addWidget(calTable, 2, 0);
+    grid->addWidget(huntTable, 2, 1);
+    grid->setRowStretch(2, 1);
+    return w;
 }
 
 // ====================================================================== worker
@@ -595,6 +541,7 @@ void Celebi2::run(const QString &name, std::function<void(const Progress &, cons
     progressDone->store(0);
     progressTotal->store(0);
     workName = name;
+    progress->setFormat(name);
     auto c = cancelFlag;
     auto pd = progressDone, pt = progressTotal;
     worker = QThread::create([work, c, pd, pt] {
@@ -609,11 +556,8 @@ void Celebi2::run(const QString &name, std::function<void(const Progress &, cons
         bool stopped = cancelFlag && cancelFlag->load();
         worker->deleteLater();
         worker = nullptr;
+        (void)stopped; // finished work is kept: running it again continues
         done();
-        if (stopped)
-        {
-            status->setText(tr("%1 stopped; finished work is kept. Run it again to continue.").arg(workName));
-        }
         save();
         refresh();
     });
@@ -758,7 +702,9 @@ void Celebi2::startSession()
     readOptions();
     if (playTime.endsWith(":59"))
     {
-        QMessageBox::information(this, tr("Setup"), playTimeWarn->text());
+        QMessageBox::information(this, tr("Setup"),
+                                 tr("Play time minutes are 59: the hour rolls over during the run. Play one more minute and save "
+                                    "again first."));
         return;
     }
     bool changed = !(before == visible) || accBefore != accuracy;
@@ -794,7 +740,6 @@ void Celebi2::startSession()
         session.timerMs = timerMs;
         save();
         refresh();
-        tabs->setCurrentIndex(calResult && calResult->state == CalState::Accepted ? 2 : 1);
         return;
     }
     RomPtr rom = files->rom;
@@ -814,8 +759,37 @@ void Celebi2::startSession()
             session.lang = files->lang();
             session.accuracy = accuracy;
             session.timerMs = timerMs;
-            tabs->setCurrentIndex(calResult && calResult->state == CalState::Accepted ? 2 : 1);
         });
+}
+
+void Celebi2::generateClicked()
+{
+    if (busy())
+    {
+        return;
+    }
+    Visible before = visible;
+    int acc = accuracy, tms = timerMs;
+    QString pt = playTime;
+    readOptions();
+    bool changed = !(before == visible) || acc != accuracy || tms != timerMs || pt != playTime;
+    visible = before; // startSession reads them again (and asks before clearing results)
+    accuracy = acc;
+    timerMs = tms;
+    playTime = pt;
+    int which = genPlan->currentIndex();
+    if (!plan || changed)
+    {
+        startSession();
+    }
+    else if (which > 0 && setup && (!plan1 || !plan2 || switchTodo(accuracy, switchCache) > 0))
+    {
+        runPlanSearch(); // the pack's plans, or the search and then the advice grids (ROM)
+    }
+    else
+    {
+        refresh();
+    }
 }
 
 // ====================================================================== calibration
@@ -845,8 +819,8 @@ void Celebi2::addCalAttempt()
     calAttempts.push_back(a);
     if (calFits().back() == false
         && QMessageBox::question(this, tr("Calibration"),
-                                 tr("No Celebi fits these stats at any timer offset. Check the six stats: if they are right, the "
-                                    "presses were off (a missed or late beep).\n\nLeave this attempt out?"))
+                                 tr("No Celebi fits these stats at any timer offset. Check them: if they are right, a press was off "
+                                    "(a missed or late beep).\n\nLeave this attempt out?"))
             == QMessageBox::Yes)
     {
         calAttempts.pop_back();
@@ -862,14 +836,7 @@ void Celebi2::addCalAttempt()
 
 void Celebi2::removeCalAttempt()
 {
-    auto rows = calTable->selectionModel()->selectedRows();
-    std::vector<int> r;
-    for (const auto &i : rows)
-    {
-        r.push_back(i.row());
-    }
-    std::sort(r.rbegin(), r.rend());
-    for (int i : r)
+    for (int i : selectedAttempts(calTable, calModel))
     {
         if (i < static_cast<int>(calAttempts.size()))
         {
@@ -928,6 +895,17 @@ void Celebi2::runCalibration()
             {
                 m1 = ruleM1(visible, calAttempts, accuracy, calCache, pack->flag);
             }
+            if (m1 && m1->fires)
+            {
+                QMessageBox::information(this, tr("Calibration"),
+                                         tr("Save once in game, then calibrate again, if a calendar day has passed or you moved the 3DS "
+                                            "clock since your last in-game save. Your attempts fit the game's \"clock past day 140\" "
+                                            "state (%1 of %2 explained) better than any normal one (%3): until you save in game, every "
+                                            "attempt runs that way and the plans won't hit.")
+                                             .arg(m1->flag)
+                                             .arg(m1->N)
+                                             .arg(m1->normal));
+            }
             if (r.state == CalState::Accepted && !(r.band && r.band->more))
             {
                 int k = r.band && r.band->kPlan ? *r.band->kPlan : (r.verdict.best.carries.empty() ? 0 : r.verdict.best.carries[0]);
@@ -952,6 +930,7 @@ void Celebi2::runCalibration()
                 setup = h;
                 applyPackPlans();
                 updatePhases();
+                genPlan->setCurrentIndex(1);
             }
         });
 }
@@ -1111,11 +1090,12 @@ bool Celebi2::carrySwitch()
     session.kPlan = *d;
     setup = huntSetup(visible, setup->kenji, *d, setup->hour, setup->minute);
     applyPackPlans();
+    updatePhases();
+    genPlan->setCurrentIndex(1);
     save();
     QMessageBox::information(this, tr("Carry class"),
-                             tr("Your hunt attempts fit carry class %1, not %2 (probability %3). The tool has switched to the plans for "
-                                "carry class %1: check the Plans tab for the new phases of plans 1 and 2, and hunt plan 1. Your "
-                                "attempts so far are kept in the session history.")
+                             tr("Your hunt attempts fit carry class %1, not %2 (probability %3). Plans 1 and 2 are now carry class "
+                                "%1's (Generator): hunt Plan 1. Your attempts so far are kept in the session history.")
                                  .arg(*d)
                                  .arg(from)
                                  .arg(p[*d], 0, 'f', 3));
@@ -1130,8 +1110,8 @@ void Celebi2::newCalRound()
     }
     int ms = framesToMs(SHIFT);
     if (QMessageBox::question(this, tr("New calibration round"),
-                              tr("Move your PokeTimerPlus calibration by %1 (to %2 ms) and make %3 new attempts. The attempts so far are "
-                                 "kept in the session history. Continue?")
+                              tr("Move your PokeTimerPlus calibration by %1 (to %2 ms) and make %3 new attempts? The attempts so far are "
+                                 "kept in the session history.")
                                   .arg(signedMs(ms))
                                   .arg(timerMs + ms)
                                   .arg(MIN_ATT))
@@ -1150,6 +1130,7 @@ void Celebi2::newCalRound()
     timerMs += ms;
     timerMsBox->setValue(timerMs);
     session.timerMs = timerMs;
+    genPlan->setCurrentIndex(0);
     save();
     refresh();
 }
@@ -1169,7 +1150,7 @@ void Celebi2::runPlanSearch()
         refresh();
         if (!plan1 || !plan2 || switchTodo(accuracy, switchCache) > 0)
         {
-            QMessageBox::information(this, tr("Plans"), tr("The pack has no plans for this setup. Choose your ROM to search them."));
+            QMessageBox::information(this, tr("Plans"), tr("The pack has no plans for this setup: choose your ROM to search them."));
         }
         return;
     }
@@ -1269,18 +1250,12 @@ void Celebi2::addHuntAttempt()
     }
     save();
     refresh();
+    genPlan->setCurrentIndex(huntPlan->currentIndex() + 1); // the advice set the plan to hunt (refreshHunt)
 }
 
 void Celebi2::removeHuntAttempt()
 {
-    auto rows = huntTable->selectionModel()->selectedRows();
-    std::vector<int> r;
-    for (const auto &i : rows)
-    {
-        r.push_back(i.row());
-    }
-    std::sort(r.rbegin(), r.rend());
-    for (int i : r)
+    for (int i : selectedAttempts(huntTable, huntModel))
     {
         if (i < static_cast<int>(huntAttempts.size()))
         {
@@ -1318,8 +1293,11 @@ void Celebi2::resave()
     carryEndEpoch(); // the carry class doesn't change at a re-save: its evidence carries over
     huntAttempts.clear();
     huntMoved->setValue(0);
-    auto lines = resaveStep(session);
-    // the tool's own next steps
+    resaveStep(session); // the core's lines are the prototype's CLI steps; the window says them in its own words
+    // plain wording (Victor, 2026-12-01): what the re-save changes, then the next step
+    QStringList l = { tr("Re-save %1 recorded. The hunt advice starts again from this save.").arg(session.resaves),
+                      tr("Hunt on a later in-game day (Pokégear weekday) than the re-save: on the same day the game skips its daily "
+                         "reset.") };
     fsDone.clear();
     fsStopped = false;
     plan1.reset();
@@ -1333,11 +1311,10 @@ void Celebi2::resave()
         {
             applyPackPlans();
         }
-        lines.back() = (plan1 && plan2 ? tr("Your save is now Kenji class ≥2: no new calibration attempts and no timer change. Plans 1 "
-                                            "and 2 are updated (Plans tab).")
-                                       : tr("Your save is now Kenji class ≥2: no new calibration attempts and no timer change. Go to "
-                                            "Plans and click \"Find plans 1 and 2\" again."))
-                           .toStdString();
+        l << (plan1 && plan2 ? tr("Your save is now Kenji class ≥2: no new calibration and no timer change. Plans 1 and 2 are "
+                                  "updated (Generator).")
+                             : tr("Your save is now Kenji class ≥2: no new calibration and no timer change. Generate Plan 1 again "
+                                  "to search the new plans."));
     }
     else
     {
@@ -1352,21 +1329,19 @@ void Celebi2::resave()
         setup.reset();
         timerMs = timerFor(timerMs, session.X.value_or(0));
         timerMsBox->setValue(timerMs);
-        lines.back() = tr("Your save may now be Kenji class 1 (the tool can't see it): calibrate again with 6 new attempts. Your timer "
-                          "calibration is now %1 ms (your current one); the plans are made again after calibration.")
-                           .arg(timerMs)
-                           .toStdString();
+        l << tr("Your save may now be Kenji class 1 (the tool can't tell): calibrate again with 6 new attempts, with your "
+                "PokeTimerPlus calibration at %1 ms. The plans are made again after the calibration.")
+                 .arg(timerMs);
     }
-    QStringList l;
-    for (const auto &s : lines)
+    if (session.resaves >= 2)
     {
-        l << QString::fromStdString(s);
+        l << resaveHint();
     }
     updatePhases();
     QMessageBox::information(this, tr("Re-save"), l.join("\n\n"));
     save();
     refresh();
-    tabs->setCurrentIndex(session.needsCalibration ? 1 : 2);
+    genPlan->setCurrentIndex(session.needsCalibration ? 0 : 1);
 }
 
 void Celebi2::recalibrate()
@@ -1403,9 +1378,9 @@ void Celebi2::recalibrate()
     calResult.reset();
     session.needsCalibration = true;
     session.log.push_back({ { "event", "recalibrate" } });
+    genPlan->setCurrentIndex(0);
     save();
     refresh();
-    tabs->setCurrentIndex(1);
 }
 
 // ====================================================================== PokeTimerPlus
@@ -1429,7 +1404,8 @@ void Celebi2::applyPackStandard()
         w->setEnabled(!fixed);
     }
     swarm->setVisible(!fixed);
-    packStandard->setVisible(fixed);
+    packHoursLabel->setVisible(fixed);
+    packHours->setVisible(fixed);
     if (!fixed)
     {
         return;
@@ -1441,9 +1417,6 @@ void Celebi2::applyPackStandard()
     swarm->setChecked(false);
     QString lang = QString::fromStdString(m.value("lang", ""));
     languageBox->setCurrentIndex(std::max(0, languageBox->findData(lang))); // sets chosenLang
-    packStandard->setText(tr("%1 · %2 · %3 · Frame %4 · Attempts at 00:00–03:59")
-                              .arg(QString::fromStdString(languageName(lang.toStdString())), textSpeed->currentText(), sound->currentText())
-                              .arg(frame->value()));
 }
 
 void Celebi2::updatePhases()
@@ -1540,7 +1513,6 @@ void Celebi2::sendPhases(int which, bool copyOnly)
     if (copyOnly)
     {
         QApplication::clipboard()->setText(human);
-        status->setText(tr("Copied: %1").arg(human));
         return;
     }
     QLocalSocket socket;
@@ -1557,7 +1529,6 @@ void Celebi2::sendPhases(int which, bool copyOnly)
     }
     if (reply == "OK")
     {
-        status->setText(tr("Sent to PokeTimerPlus: %1").arg(human));
         return;
     }
     QApplication::clipboard()->setText(human);
@@ -1724,7 +1695,9 @@ void Celebi2::fromJson(const json &j)
         QString error;
         if (!readFiles(filesKind, filePaths, error))
         {
-            status->setText(tr("Couldn't reopen the game files (%1): choose them again.").arg(error));
+            QTimer::singleShot(0, this, [this, error] {
+                QMessageBox::warning(this, tr("Game files"), tr("Can't reopen the game files (%1): choose them again.").arg(error));
+            });
         }
     }
     // widgets
@@ -1894,6 +1867,7 @@ void Celebi2::newSession()
     history = json::array();
     session = Session();
     clearAfterOptions();
+    genPlan->setCurrentIndex(0);
     save();
     refresh();
     tabs->setCurrentIndex(0);
@@ -1925,8 +1899,7 @@ void Celebi2::exportSession()
     {
         j["files"]["rom_sha1"] = sha1Hex(*files->rom);
     }
-    std::ofstream(p.toStdString()) << j.dump(1);
-    status->setText(tr("Exported to %1 (no game files, no file paths).").arg(p));
+    std::ofstream(p.toStdString()) << j.dump(1); // no game files, no file paths
 }
 
 // ====================================================================== display
@@ -1936,306 +1909,268 @@ void Celebi2::refresh()
     bool b = busy();
     progress->setVisible(b);
     cancel->setVisible(b);
-    if (!b && !status->text().contains(tr("stopped")))
+    if (!files)
     {
-        status->clear();
-    }
-    {
-        QString html;
-        if (!files)
-        {
-            html = packDir.isEmpty() ? tr("No game files yet. Your ROM is enough: the VC patch never changes Celebi.")
-                                     : tr("No ROM needed with the pack.");
-        }
-        else if (files->known)
-        {
-            html = "<span style=\"color:#2e7d32\"><b>✓ " + esc(QString::fromStdString(files->known->label())) + "</b></span> "
-                + (files->kind == "cia" ? tr("(the ROM inside your CIA)") : tr("(ROM)"));
-            if (!files->titleCheck.empty())
-            {
-                html += "<br>" + esc(QString::fromStdString(files->titleCheck));
-            }
-        }
-        QString why = filesProblem();
-        if (files && !why.isEmpty())
-        {
-            html += (html.isEmpty() ? "" : "<br>") + QString("<span style=\"color:#c62828\"><b>⚠</b> ") + esc(why) + "</span>";
-        }
-        filesLabel->setText(html);
-    }
-    sessionLabel->clear();
-    if (packDir.isEmpty())
-    {
-        packLabel->clear();
-    }
-    else if (pack)
-    {
-        packLabel->setText(esc(packDir));
+        filesLabel->setText(packDir.isEmpty() ? tr("None") : tr("Not Needed"));
     }
     else
     {
-        packLabel->setText(packProblem.isEmpty() ? esc(packDir) : tr("%1 (not used: %2)").arg(esc(packDir), esc(packProblem)));
+        QString t = files->known ? QString::fromStdString(files->known->label()) : tr("Unknown ROM");
+        if (files->kind == "cia")
+        {
+            t += tr(" (CIA)");
+        }
+        if (!files->titleCheck.empty())
+        {
+            t += " · " + QString::fromStdString(files->titleCheck);
+        }
+        filesLabel->setText(t);
     }
-    start->setEnabled(!b && filesProblem().isEmpty());
-    for (auto *w : std::initializer_list<QWidget *> { calAdd, calRemove, calRun, calNewRound, planRun, huntResave, huntRecal })
+    packLabel->setText(packDir.isEmpty()                     ? tr("None")
+                           : !pack && !packProblem.isEmpty() ? tr("%1 (Not Used)").arg(QDir(packDir).dirName())
+                                                             : QDir(packDir).dirName());
+    for (auto *w : std::initializer_list<QWidget *> { generate, calAdd, calRemove, calRun, calNewRound, huntResave, huntRecal })
     {
         w->setEnabled(!b);
     }
+    refreshGenerator();
     refreshCal();
-    refreshPlans();
     refreshHunt();
+}
+
+void Celebi2::refreshGenerator()
+{
+    int which = genPlan->currentIndex();
+    fillPhases(phaseModel, phases[which]);
+    resort(phaseTable, phaseModel);
+    send->setEnabled(!busy() && !phases[which].empty());
+    for (auto *l : { infoKenji, infoCarry, infoRule, infoTimer, infoHunt, infoPresses, infoGrids })
+    {
+        l->clear();
+    }
+    int cal = timerMs; // what Send passes (sendPhases)
+    if (which > 0 && session.X && !session.needsCalibration)
+    {
+        cal = timerFor(timerMs, *session.X, -huntMoved->value());
+    }
+    if (!phases[which].empty())
+    {
+        infoTimer->setText(tr("%1 ms").arg(cal));
+    }
+    if (which == 0 && plan)
+    {
+        infoPresses->setText(QString("+0 / +0 / %1").arg(CAL_FINAL));
+    }
+    else if (const auto &h = which == 1 ? plan1 : plan2; which > 0 && h)
+    {
+        infoPresses->setText(QString("%1 / %2 / %3").arg(signedInt(h->d6), signedInt(h->dyes)).arg(h->final));
+    }
+    if (setup && calResult && calResult->state == CalState::Accepted)
+    {
+        char rule = calResult->band ? calResult->band->rule : 'A';
+        infoKenji->setText(setup->kenji == 1 ? "1" : "≥2");
+        infoCarry->setText(QString::number(setup->k));
+        infoRule->setText(rule == 'A' ? tr("A (about 20 s after the minute changes)") : tr("B (right after the minute changes)"));
+        // PokeFinderPlus: the hunt window. Plans are the same at any hour 00-03 for a carry class (FR hunt 2026-11-30); with no
+        // minute carry, minutes from noMinuteCarryFrom keep the class; with one, stay at the calibration's hour and minutes.
+        auto from = noMinuteCarryFrom(*calResult, calAttempts);
+        QString mm = from ? QString::number(*from).rightJustified(2, '0') : QString();
+        QString hh = QString::number(setup->hour).rightJustified(2, '0');
+        infoHunt->setText(!from                  ? tr("%1:xx, around :%2").arg(hh, QString::number(setup->minute).rightJustified(2, '0'))
+                              : setup->hour <= 3 ? tr("00:00–03:59, :%1–:59").arg(mm)
+                                                 : tr("%1:%2–%1:59").arg(hh, mm));
+    }
+    if (plan1 && plan2)
+    {
+        int left = switchTodo(accuracy, switchCache);
+        infoGrids->setText(left ? tr("%1 / 600 Left").arg(left) : tr("Ready"));
+    }
+    else if (!fsDone.empty())
+    {
+        int total = static_cast<int>(fsJobs(plan ? *plan : Plan {}, { setup ? setup->rtc : Rtc {} }).size());
+        infoGrids->setText(tr("Plan Search %1 / %2").arg(fsDone.size()).arg(total));
+    }
 }
 
 void Celebi2::refreshCal()
 {
-    fillPhases(calPhases, phases[0]);
-    calTable->setRowCount(static_cast<int>(calAttempts.size()));
     auto fits = calFits();
     int misfits = static_cast<int>(std::count(fits.begin(), fits.end(), false));
+    calModel->removeRows(0, calModel->rowCount());
     for (int i = 0; i < static_cast<int>(calAttempts.size()); i++)
     {
         const auto &a = calAttempts[i];
-        QString note;
-        if (fits[i] == false)
+        // Best Fit: the attempt at the calibration's fit (Yes, at another offset "X+1", or No); Any Fit: No when no Celebi of
+        // the calibration grids fits it at any offset or class (attemptsFit), the attempts to remove (Victor, 2026-12-01)
+        QString best;
+        if (calResult && i < static_cast<int>(calResult->verdict.best.errorNote.size()))
         {
-            note = tr("fits no Celebi");
+            const std::string &n = calResult->verdict.best.errorNote[i];
+            best = n.empty() ? tr("Yes") : n == "none" ? tr("No") : QString::fromStdString(n);
         }
-        else if (calResult && i < static_cast<int>(calResult->verdict.best.errorNote.size()))
+        QString any = !fits[i] ? QString() : *fits[i] ? tr("Yes") : tr("No");
+        QList<QStandardItem *> row = { cell(QString::fromStdString(a.ingame), hm(a.ingame)), cell(QString(QChar(a.reset))) };
+        for (int v : a.stats)
         {
-            note = QString::fromStdString(calResult->verdict.best.errorNote[i]);
+            row << cell(QString::number(v), v);
         }
-        QStringList cells = { statsText(a.stats), QString::fromStdString(a.ingame), QString(QChar(a.reset)), note };
-        for (int c = 0; c < 4; c++)
-        {
-            calTable->setItem(i, c, new QTableWidgetItem(cells[c]));
-        }
+        row << cell(best) << cell(any);
+        row[0]->setData(i, Qt::UserRole + 1);
+        calModel->appendRow(row);
     }
+    resort(calTable, calModel);
+
     int N = static_cast<int>(calAttempts.size());
-    QString html;
+    QStringList p;
     if (!plan)
     {
-        html = tr("Do the Setup first.");
+        // nothing yet: Generate first
     }
     else if (!calResult)
     {
         int todo = files ? calibrationTodo(*plan, visible, calAttempts, accuracy, calCache) : 0;
-        html = N < MIN_ATT ? tr("%1 / %2 attempts.").arg(N).arg(MIN_ATT)
-            : todo == 0
-            ? QString()
-            : tr("%1 grid jobs to compute (about %2 min).")
-                  .arg(todo)
-                  .arg(std::max(
-                      1, todo * 13 / std::max(1, QThread::idealThreadCount()) / 60 + 1)); // ~13 s per grid job per thread (M2, 4P + 4E)
+        if (N < MIN_ATT)
+        {
+            p << tr("%1 / %2 attempts.").arg(N).arg(MIN_ATT);
+        }
+        else if (todo > 0)
+        {
+            p << tr("%1 grid jobs to compute (about %2 min).")
+                     .arg(todo)
+                     .arg(std::max(1, todo * 13 / std::max(1, QThread::idealThreadCount()) / 60 + 1)); // ~13 s per job per thread
+        }
     }
     else
     {
         const auto &r = *calResult;
         const Fit &best = r.verdict.best;
-        QStringList p;
         switch (r.state)
         {
         case CalState::Accepted:
-            p << (r.band && r.band->more ? tr("<b>Calibration accepted</b> (%1 of %2 attempts explained), <b>but the reset band needs "
-                                              "more attempts</b> (below) before the plans.")
-                                               .arg(best.explained)
-                                               .arg(N)
-                                         : tr("<b>Calibration accepted</b> (%1 of %2 attempts explained).").arg(best.explained).arg(N));
+        {
+            QString head = tr("Accepted: %1 / %2 explained · Kenji Class %3 · Timer %4")
+                               .arg(best.explained)
+                               .arg(N)
+                               .arg(best.kenji == 1 ? "1" : "≥2", signedMs(timerFor(0, best.X)));
+            if (r.band)
+            {
+                head += tr(" · Reset %1").arg(QChar(r.band->rule));
+            }
+            p << head + ".";
+            // the reset-band lines only for a conclusive calibration (Victor, 2026-12-01)
+            if (r.band && r.band->confirm)
+            {
+                p << tr("Next: 2 attempts with Reset B (reset right after the Pokégear minute changes), then Calibrate.");
+            }
+            else if (r.band && r.band->more)
+            {
+                p << tr("Next: reset band unclear, 2 more attempts (same reset moment), then Calibrate.");
+            }
+            else if (setup)
+            {
+                p << tr("Next: set your PokeTimerPlus calibration to %1 ms (%2 %3), then hunt Plan 1.")
+                         .arg(timerFor(timerMs, best.X))
+                         .arg(timerMs)
+                         .arg(signedMs(timerFor(0, best.X)));
+            }
             break;
+        }
         case CalState::NeedMore:
-            p << tr("<b>At least %1 attempts.</b>").arg(MIN_ATT);
+            p << tr("%1 / %2 attempts.").arg(N).arg(MIN_ATT);
             break;
         case CalState::AddTwo:
-            p << tr("<b>Not conclusive yet: add 2 attempts</b> (same timer, same in-game hour) and click Calibrate again.");
+            p << tr("Not conclusive: add 2 attempts (same timer, same in-game hour), then Calibrate.");
             break;
         case CalState::ShiftTimer:
-            if (misfits) // the attempts that fit nothing come first: without them the round may be conclusive (Victor, 2026-12-01)
-            {
-                p << tr("<b>Not conclusive after %1 attempts.</b>").arg(N);
-                break;
-            }
-            p << tr("<b>Not conclusive after %1 attempts.</b> Another hidden class predicts the same Celebi at this timer offset. Click "
-                    "<i>New round</i>: move your timer %2 and make %3 new attempts. If this repeats, check your options in Setup.")
-                     .arg(N)
-                     .arg(signedMs(framesToMs(SHIFT)))
-                     .arg(MIN_ATT);
+            // the attempts that fit nothing come first: without them the round may be conclusive (Victor, 2026-12-01)
+            p << (misfits ? tr("Not conclusive.")
+                          : tr("Not conclusive: New Round (timer %1, %2 new attempts). If this repeats, check Settings.")
+                                .arg(signedMs(framesToMs(SHIFT)))
+                                .arg(MIN_ATT));
             break;
         }
         if (misfits && r.state != CalState::Accepted)
         {
-            p << (misfits >= 3
-                      ? tr("<b>%1 attempts fit no Celebi</b> (Note: \"fits no Celebi\"): remove them and calibrate again. "
-                           "If new ones do the same, check Settings and that the timer starts on the Reset confirm.")
-                            .arg(misfits)
-                      : tr("<b>%n attempt(s) fit no Celebi</b> (Note: \"fits no Celebi\"): remove them and calibrate again.", "", misfits));
-        }
-        p << tr("Fit: Kenji class %1 · Timer correction %2").arg(best.kenji == 1 ? "1" : "≥2", signedMs(timerFor(0, best.X)));
-        if (r.band)
-        {
-            const auto &bd = *r.band;
-            if (bd.confirm)
-            {
-                p << tr("<b>Your save is likely in the coin-flip band of the default reset moment.</b> Make 2 more attempts resetting "
-                        "<b>right after the Pokégear minute changes</b> (rule B), add them with reset rule B, and calibrate again.");
-            }
-            else if (bd.more)
-            {
-                p << tr("<b>Reset band unclear:</b> add 2 attempts (same reset moment) and calibrate again.");
-            }
-            p << tr("Reset rule: <b>%1</b> (%2).")
-                     .arg(QChar(bd.rule))
-                     .arg(bd.rule == 'A' ? tr("reset about 20 s after the Pokégear minute changes")
-                                         : tr("reset right after the Pokégear minute changes"));
-        }
-        if (r.state == CalState::Accepted && setup)
-        {
-            p << tr("Next: <b>set your PokeTimerPlus calibration to %1 ms</b> (%2 %3) for the hunt, then go to Plans.")
-                     .arg(timerFor(timerMs, best.X))
-                     .arg(timerMs)
-                     .arg(signedMs(timerFor(0, best.X)));
+            p << (misfits >= 3 ? tr("%1 attempts fit no Celebi (Any Fit: No): remove them and calibrate again. If new ones do the "
+                                    "same, check Settings and that the timer starts on the Reset confirm.")
+                                     .arg(misfits)
+                               : tr("%n attempt(s) fit no Celebi (Any Fit: No): remove them and calibrate again.", "", misfits));
         }
         if (m1 && m1->fires)
         {
-            p.prepend(tr("<b>Save once in game, then calibrate again</b>, if a calendar day has passed or you moved the 3DS clock since "
-                         "your last in-game save. Your attempts fit the game's \"clock past day 140\" state (%1 of %2 explained) better "
-                         "than any normal one (%3): until you save in game, every attempt runs that way and the plans won't hit.")
+            p.prepend(tr("Save once in game, then calibrate again (clock past day 140: %1 of %2 explained, %3 normally).")
                           .arg(m1->flag)
                           .arg(m1->N)
                           .arg(m1->normal));
         }
-        html = p.join("<br><br>");
     }
-    calText->setHtml(html);
-}
-
-void Celebi2::refreshPlans()
-{
-    QString s;
-    if (!setup || !calResult || calResult->state != CalState::Accepted)
-    {
-        s = tr("Plans come after an accepted calibration.");
-    }
-    else
-    {
-        char rule = calResult->band ? calResult->band->rule : 'A';
-        int cal = timerFor(timerMs, calResult->verdict.best.X);
-        // PokeFinderPlus: the hunt window. Plans are the same at any hour 00-03 for a carry class (FR hunt 2026-11-30); with no
-        // minute carry, minutes from noMinuteCarryFrom keep the class; with one, stay at the calibration's hour and minutes.
-        auto from = noMinuteCarryFrom(*calResult, calAttempts);
-        bool night = setup->hour <= 3;
-        QString mm = from ? QString::number(*from).rightJustified(2, '0') : QString();
-        QString hh = QString::number(setup->hour).rightJustified(2, '0');
-        QString when = !from ? tr("Minute carry: hunt at in-game <b>%1:xx</b>, minutes around :%2.")
-                                   .arg(hh, QString::number(setup->minute).rightJustified(2, '0'))
-            : night ? tr("No minute carry: hunt at in-game <b>00:00–03:59</b>, minute <b>:%1</b> or later.").arg(mm)
-                    : tr("No minute carry: hunt at in-game <b>%1:%2–%1:59</b>.").arg(hh, mm);
-        s = tr("Kenji class %1 · Carry class %2 · Reset rule %3 · PokeTimerPlus <b>%4 ms</b><br>%5")
-                .arg(setup->kenji == 1 ? "1" : "≥2")
-                .arg(setup->k)
-                .arg(QChar(rule))
-                .arg(cal)
-                .arg(when);
-    }
-    planSetup->setHtml(s);
-    int gridsLeft = switchTodo(accuracy, switchCache);
-    planRun->setText(fsDone.empty()   ? tr("Find plans 1 and 2")
-                         : !fsStopped ? tr("Continue the plan search")
-                         : gridsLeft  ? tr("Compute the hunt-advice grids")
-                                      : tr("Plans and grids ready"));
-    planRun->setEnabled(!busy() && setup.has_value() && (!fsStopped || (gridsLeft > 0 && plan1 && plan2)));
-    for (int i = 0; i < 2; i++)
-    {
-        const auto &h = i == 0 ? plan1 : plan2;
-        if (h)
-        {
-            planLabel[i]->setText(tr("6th %1 · YES %2 · Final A %3")
-                                      .arg(h->d6 >= 0 ? "+" + QString::number(h->d6) : QString::number(h->d6))
-                                      .arg(h->dyes >= 0 ? "+" + QString::number(h->dyes) : QString::number(h->dyes))
-                                      .arg(h->final));
-            fillPhases(planPhases[i], phases[i + 1]);
-        }
-        else
-        {
-            planLabel[i]->clear();
-            fillPhases(planPhases[i], {});
-        }
-    }
-    QStringList t;
-    if (!fsDone.empty())
-    {
-        int total = static_cast<int>(fsJobs(plan ? *plan : Plan {}, { setup ? setup->rtc : Rtc {} }).size());
-        t << tr("Plan search: %1 of %2 jobs done%3.")
-                 .arg(fsDone.size())
-                 .arg(total)
-                 .arg(fsStopped ? tr(", target reached or search complete") : tr("; continue it to improve the plans"));
-    }
-    if (plan1 && plan2 && switchTodo(accuracy, switchCache) > 0)
-    {
-        t << tr("Hunt-advice grids: %1 of 600 left. Hunt plan 1 meanwhile.").arg(switchTodo(accuracy, switchCache));
-    }
-    planText->setHtml(t.join("<br>"));
+    calText->setText(p.join("\n"));
 }
 
 void Celebi2::refreshHunt()
 {
-    huntTable->setRowCount(static_cast<int>(huntAttempts.size()));
+    huntModel->removeRows(0, huntModel->rowCount());
     for (int i = 0; i < static_cast<int>(huntAttempts.size()); i++)
     {
         const auto &a = huntAttempts[i];
-        QString note = shinyStats(a.stats) ? tr("SHINY") : QString();
-        QStringList cells = { QString::number(a.plan), statsText(a.stats), QString::number(-a.timerMoved), note };
-        for (int c = 0; c < 4; c++)
+        QList<QStandardItem *> row = { cell(QString::number(a.plan), a.plan) };
+        for (int v : a.stats)
         {
-            huntTable->setItem(i, c, new QTableWidgetItem(cells[c]));
+            row << cell(QString::number(v), v);
         }
+        row << cell(signedInt(-a.timerMoved), -a.timerMoved) << cell(shinyStats(a.stats) ? tr("Shiny") : QString());
+        row[0]->setData(i, Qt::UserRole + 1);
+        huntModel->appendRow(row);
     }
+    resort(huntTable, huntModel);
+
     QStringList p;
     if (!plan1 || !plan2)
     {
-        p << QString();
+        // no plans yet
+    }
+    else if (session.needsCalibration)
+    {
+        p << tr("Next: 6 new calibration attempts."); // the plans stay until the new calibration replaces them
     }
     else if (switchTodo(accuracy, switchCache) > 0)
     {
-        p << tr("Hunt plan 1 and enter your attempts; advice appears when the hunt-advice grids are ready (Plans tab).");
-        if (!busy())
-        {
-            p << tr("The grids aren't computing: Plans tab → <i>Compute the hunt-advice grids</i>.");
-        }
+        p << (busy() ? tr("Hunt Plan 1: the advice comes when the grids are ready.")
+                     : tr("Hunt Plan 1. The advice grids aren't computing: Generate on Plan 1."));
     }
     else if (huntAttempts.empty())
     {
-        p << tr("Next: <b>hunt plan 1</b>.");
+        p << tr("Next: hunt Plan 1.");
     }
     else
     {
         auto adv = huntAdvice(switchCache, *plan1, *plan2, accuracy, huntAttempts);
         if (adv.recalibrate)
         {
-            p << tr("<b>RECALIBRATE</b>: 2 of your last 3 attempts fit no frame counter at any timer offset within 2 frames (the "
-                    "calibration is likely off). Click <i>Recalibrate</i> and make fresh calibration attempts (same save).");
+            p << tr("Recalibrate: 2 of your last 3 attempts fit no frame within 2 frames of the timer (the calibration is likely off). "
+                    "Click Recalibrate and make new calibration attempts (same save).");
         }
         else
         {
             if (adv.move)
             {
                 int c = huntAttempts.back().timerMoved, add = -adv.move; // core frames late -> frames added to the timer
-                p << tr("<b>MOVE YOUR TIMER %1 frame(s) (%2)</b> and keep hunting; set \"Timer moved\" to %3 on the next attempts.")
-                         .arg(add > 0 ? "+" + QString::number(add) : QString::number(add))
-                         .arg(signedMs(framesToMs(add)))
-                         .arg(-(c + adv.move));
+                p << tr("Move your timer %1 frame(s) (%2) and keep hunting; Timer Moved is now %3.")
+                         .arg(signedInt(add), signedMs(framesToMs(add)), signedInt(-(c + adv.move)));
                 huntMoved->setValue(-(c + adv.move));
             }
             QString what = QString::fromStdString(adv.advice);
-            QString nice = what == "stay on plan 1" ? tr("stay on plan 1")
-                : what == "stay on plan 2"          ? tr("stay on plan 2")
-                : what == "switch to plan 2"        ? tr("<b>switch to plan 2</b> (Plans tab: its phases)")
-                : what == "re-save" ? tr("<b>re-save</b>: save again at the shrine (same spot), then click <i>I re-saved</i>")
-                                    : what;
-            p << tr("Next: %1.").arg(nice);
+            QString next = what == "stay on plan 1" ? tr("hunt Plan 1")
+                : what == "stay on plan 2"          ? tr("hunt Plan 2")
+                : what == "switch to plan 2"        ? tr("switch to Plan 2 (Generator: its phases)")
+                : what == "re-save"                 ? tr("re-save at the shrine (same spot), then click Re-save")
+                                                    : what;
+            p << tr("Next: %1.").arg(next);
             huntPlan->setCurrentIndex(what == "switch to plan 2" || what == "stay on plan 2" ? 1 : 0);
         }
         if (session.resaves >= 2)
         {
-            p << QString::fromUtf8(RESAVE_HINT);
+            p << resaveHint();
         }
     }
     if (auto e = carryNow(); e && e->attempts > 0 && setup)
@@ -2243,13 +2178,11 @@ void Celebi2::refreshHunt()
         auto pr = e->posterior();
         int best = static_cast<int>(std::max_element(pr.begin(), pr.end()) - pr.begin());
         p << (best == setup->k && pr[best] > K_THETA
-                  ? tr("Carry-class check: your attempts fit carry class %1, the one you're hunting (probability %2).")
-                        .arg(best)
-                        .arg(pr[best], 0, 'f', 3)
-                  : tr("Carry-class check: not settled yet (most likely class %1, probability %2; you're hunting class %3).")
+                  ? tr("Carry class %1, the one you're hunting (probability %2).").arg(best).arg(pr[best], 0, 'f', 3)
+                  : tr("Carry class not settled: most likely %1 (probability %2), hunting %3.")
                         .arg(best)
                         .arg(pr[best], 0, 'f', 2)
                         .arg(setup->k));
     }
-    huntText->setHtml(p.join("<br><br>"));
+    huntText->setText(p.join("\n"));
 }
