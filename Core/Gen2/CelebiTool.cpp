@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
+#include <unordered_set>
 
 using json = nlohmann::json;
 
@@ -238,6 +239,35 @@ namespace Gen2
             n += !has(cache, j.key, accuracy);
         }
         return n;
+    }
+
+    std::vector<std::optional<bool>> attemptsFit(const std::vector<Attempt> &attempts, const GridCache &cal, const GridCache &flag)
+    {
+        std::map<int, std::unordered_set<std::uint16_t>> byHour;
+        for (const GridCache *c : { &cal, &flag })
+        {
+            for (const auto &[key, g] : *c)
+            {
+                int ke, k, hh, X;
+                if (std::sscanf(key.c_str(), "g_%d_%d_%d_%d", &ke, &k, &hh, &X) == 4)
+                {
+                    byHour[hh].insert(g.dv.begin(), g.dv.end());
+                }
+            }
+        }
+        std::vector<std::optional<bool>> out;
+        for (const auto &a : attempts)
+        {
+            auto it = byHour.find(hm(a.ingame) / 60);
+            if (it == byHour.end())
+            {
+                out.push_back(std::nullopt);
+                continue;
+            }
+            const auto &c = dvCands(a.stats);
+            out.push_back(std::any_of(c.begin(), c.end(), [&](std::uint16_t d) { return it->second.contains(d); }));
+        }
+        return out;
     }
 
     std::optional<int> noMinuteCarryFrom(const CalOutcome &r, const std::vector<Attempt> &attempts)

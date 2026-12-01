@@ -401,3 +401,69 @@ void CelebiPackTest::timerDirection()
     QVERIFY(std::abs(old1 - old2) > framesToMs(5)); // the old sign: 1,510 vs 1,661
     qInfo("timer direction: round 1 -> %d ms, round 2 -> %d ms (old sign: %d vs %d)", t1, t2, old1, old2);
 }
+
+void CelebiPackTest::misfitAttempts()
+{
+    // attemptsFit: no grid of the hour -> unknown
+    Attempt a;
+    a.ingame = "00:03";
+    a.stats = { 103, 66, 70, 71, 71, 71 };
+    QVERIFY(!attemptsFit({ a }, {})[0].has_value());
+    QString dirs = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PACK");
+    std::string dir;
+    for (const QString &d : dirs.split(':', Qt::SkipEmptyParts))
+    {
+        std::ifstream mf(fs::path(d.toStdString()) / "manifest.json");
+        if (mf.good() && json::parse(mf).value("lang", "") == "fr")
+        {
+            dir = d.toStdString();
+        }
+    }
+    if (dir.empty())
+    {
+        QSKIP("POKEFINDERPLUS_GEN2_PACK has no FR pack");
+    }
+    Visible v = standard();
+    v.raikou = v.entei = true;
+    auto [p, err] = loadPack(dir, v);
+    QVERIFY2(p, err.c_str());
+    // Victor's round 1 (2026-12-01, 1,510 ms): 00:06, 00:08 and 00:10 fit no Celebi at any X -40..+40, any class, with or without
+    // the day-140 flag, within the grids' +-3 press errors (00:13 fits only at +-3 errors, 00:13 to 00:10 none at +-2); without
+    // them the round is accepted at X 0 (it was not conclusive at 10 and moved the timer)
+    const std::vector<std::pair<const char *, std::array<int, 6>>> r1
+        = { { "00:03", { 103, 66, 70, 71, 71, 71 } }, { "00:06", { 106, 65, 73, 73, 73, 70 } }, { "00:08", { 109, 65, 74, 74, 74, 70 } },
+            { "00:10", { 106, 65, 73, 73, 73, 70 } }, { "00:13", { 101, 72, 67, 69, 69, 68 } }, { "00:16", { 100, 66, 65, 65, 65, 71 } },
+            { "00:19", { 104, 69, 67, 71, 71, 66 } }, { "00:21", { 108, 65, 71, 67, 67, 72 } }, { "00:24", { 104, 70, 71, 72, 72, 66 } },
+            { "00:27", { 103, 66, 66, 68, 68, 71 } } };
+    std::vector<Attempt> all, kept;
+    for (const auto &[t, st] : r1)
+    {
+        Attempt x;
+        x.ingame = t;
+        x.stats = st;
+        all.push_back(x);
+    }
+    auto fits = attemptsFit(all, p->cal, p->flag);
+    QString got;
+    for (std::size_t i = 0; i < all.size(); i++)
+    {
+        QVERIFY(fits[i].has_value());
+        if (!*fits[i])
+        {
+            got += QString::fromStdString(all[i].ingame) + " ";
+        }
+        else
+        {
+            kept.push_back(all[i]);
+        }
+    }
+    QCOMPARE(got, QString("00:06 00:08 00:10 "));
+    GridCache cache;
+    seedCache(cache, p->cal);
+    CalOutcome o = calibrate(nullptr, p->plan, v, kept, 3, 1510, cache);
+    QCOMPARE(o.state, CalState::Accepted);
+    QCOMPARE(o.verdict.best.kenji, 1);
+    QCOMPARE(o.verdict.best.X, 0);
+    qInfo("misfits: %s; the other %d attempts: accepted at X 0 (Kenji 1, %d explained)", qPrintable(got), int(kept.size()),
+          o.verdict.best.explained);
+}

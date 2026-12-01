@@ -193,6 +193,7 @@ private:
     QString basePath() const;
     void clearAfterOptions();
     bool reloadPack(); // loads packDir for the current options / files / plan; false (and packProblem) when it can't be used
+    std::vector<std::optional<bool>> calFits(); // per calibration attempt: fits some Celebi in the calibration grids (attemptsFit)
     void applyPackPlans(); // plans 1 / 2 and their switch-rule grids from the pack for the hunt setup
 };
 

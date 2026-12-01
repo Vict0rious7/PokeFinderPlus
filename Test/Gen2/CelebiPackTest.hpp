@@ -4,7 +4,7 @@
  * pack); with POKEFINDERPLUS_GEN2_PACK=<pack dir> also the real pack (all variants load, every setup has its switch grids),
  * and with the title ROM the no-ROM phases table (Core/Resources/Gen2/celebi_phases.json) = the phases timer() computes.
  * POKEFINDERPLUS_GEN2_PHASES_OUT=<file> writes the table instead of checking it. timerDirection: the sign of the timer
- * correction, from Victor's two calibration rounds of 2026-12-01 on the FR pack.
+ * correction, from Victor's two calibration rounds of 2026-12-01 on the FR pack; misfitAttempts: attemptsFit on round 1.
  *
  * Copyright (C) 2026 Vict0rious7. GPL-3.0-or-later (see LICENSE).
  */
@@ -23,6 +23,7 @@ private slots:
     void realPack();
     void phasesTable();
     void timerDirection();
+    void misfitAttempts();
 };
 
 #endif // CELEBIPACKTEST_HPP

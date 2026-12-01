@@ -843,6 +843,15 @@ void Celebi2::addCalAttempt()
         return;
     }
     calAttempts.push_back(a);
+    if (calFits().back() == false
+        && QMessageBox::question(this, tr("Calibration"),
+                                 tr("No Celebi fits these stats at any timer offset. Check the six stats: if they are right, the "
+                                    "presses were off (a missed or late beep).\n\nLeave this attempt out?"))
+            == QMessageBox::Yes)
+    {
+        calAttempts.pop_back();
+        return;
+    }
     for (auto *s : calStats)
     {
         s->setValue(0);
@@ -981,6 +990,12 @@ void Celebi2::choosePack()
     }
     save();
     refresh();
+}
+
+std::vector<std::optional<bool>> Celebi2::calFits()
+{
+    static const GridCache none;
+    return attemptsFit(calAttempts, calCache, reloadPack() ? pack->flag : none);
 }
 
 bool Celebi2::reloadPack()
@@ -1975,11 +1990,17 @@ void Celebi2::refreshCal()
 {
     fillPhases(calPhases, phases[0]);
     calTable->setRowCount(static_cast<int>(calAttempts.size()));
+    auto fits = calFits();
+    int misfits = static_cast<int>(std::count(fits.begin(), fits.end(), false));
     for (int i = 0; i < static_cast<int>(calAttempts.size()); i++)
     {
         const auto &a = calAttempts[i];
         QString note;
-        if (calResult && i < static_cast<int>(calResult->verdict.best.errorNote.size()))
+        if (fits[i] == false)
+        {
+            note = tr("fits no Celebi");
+        }
+        else if (calResult && i < static_cast<int>(calResult->verdict.best.errorNote.size()))
         {
             note = QString::fromStdString(calResult->verdict.best.errorNote[i]);
         }
@@ -2027,12 +2048,25 @@ void Celebi2::refreshCal()
             p << tr("<b>Not conclusive yet: add 2 attempts</b> (same timer, same in-game hour) and click Calibrate again.");
             break;
         case CalState::ShiftTimer:
+            if (misfits) // the attempts that fit nothing come first: without them the round may be conclusive (Victor, 2026-12-01)
+            {
+                p << tr("<b>Not conclusive after %1 attempts.</b>").arg(N);
+                break;
+            }
             p << tr("<b>Not conclusive after %1 attempts.</b> Another hidden class predicts the same Celebi at this timer offset. Click "
                     "<i>New round</i>: move your timer %2 and make %3 new attempts. If this repeats, check your options in Setup.")
                      .arg(N)
                      .arg(signedMs(framesToMs(SHIFT)))
                      .arg(MIN_ATT);
             break;
+        }
+        if (misfits && r.state != CalState::Accepted)
+        {
+            p << (misfits >= 3
+                      ? tr("<b>%1 attempts fit no Celebi</b> (Note: \"fits no Celebi\"): remove them and calibrate again. "
+                           "If new ones do the same, check Settings and that the timer starts on the Reset confirm.")
+                            .arg(misfits)
+                      : tr("<b>%n attempt(s) fit no Celebi</b> (Note: \"fits no Celebi\"): remove them and calibrate again.", "", misfits));
         }
         p << tr("Fit: Kenji class %1 · Timer correction %2").arg(best.kenji == 1 ? "1" : "≥2", signedMs(timerFor(0, best.X)));
         if (r.band)

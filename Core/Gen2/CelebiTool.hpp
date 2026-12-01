@@ -102,6 +102,11 @@ namespace Gen2
 
     // ------------------------------------------------------------------ calibration
 
+    /// Per attempt: does any calibration grid of its in-game hour (any Kenji class, carry count and timer offset in `cal`, or the
+    /// "clock past day 140" grids in `flag`) give its Celebi within the grids' press errors? nullopt when no grid of that hour is
+    /// there yet (the ROM path before its first calibration). An attempt that fits nothing has mistyped stats or missed presses.
+    std::vector<std::optional<bool>> attemptsFit(const std::vector<Attempt> &attempts, const GridCache &cal, const GridCache &flag = {});
+
     struct CalOutcome
     {
         bool complete = false; // false: cancelled before every grid was done
