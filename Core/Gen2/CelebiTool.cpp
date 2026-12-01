@@ -548,4 +548,9 @@ namespace Gen2
     {
         return static_cast<int>(std::lround(frames * 1000.0 / FPS));
     }
+
+    int timerFor(int calTimerMs, int X, int moved)
+    {
+        return calTimerMs - framesToMs(X + moved);
+    }
 }

@@ -1232,7 +1232,7 @@ void Celebi2::addHuntAttempt()
     {
         a.stats[i] = huntStats[i]->value();
     }
-    a.timerMoved = huntMoved->value();
+    a.timerMoved = -huntMoved->value(); // the field is in frames added to the timer; the core counts frames late
     if (impossibleStats(a.stats))
     {
         QMessageBox::information(this, tr("Hunt"),
@@ -1335,8 +1335,7 @@ void Celebi2::resave()
         calAttempts.clear();
         calResult.reset();
         setup.reset();
-        int ms = session.X ? framesToMs(*session.X) : 0;
-        timerMs += ms;
+        timerMs = timerFor(timerMs, session.X.value_or(0));
         timerMsBox->setValue(timerMs);
         lines.back() = tr("Your save may now be Kenji class 1 (the tool can't see it): calibrate again with 6 new attempts. Your timer "
                           "calibration is now %1 ms (your current one); the plans are made again after calibration.")
@@ -1379,9 +1378,8 @@ void Celebi2::recalibrate()
         round.push_back(Gen2::toJson(a));
     }
     history.push_back({ { "event", "recalibrate" }, { "hunt", hunt }, { "calibration", round }, { "timer_ms", timerMs } });
-    int ms = session.X ? framesToMs(*session.X) : 0;
     int moved = huntAttempts.empty() ? 0 : huntAttempts.back().timerMoved;
-    timerMs += ms + framesToMs(moved);
+    timerMs = timerFor(timerMs, session.X.value_or(0), moved);
     timerMsBox->setValue(timerMs);
     carryEndEpoch();
     huntAttempts.clear();
@@ -1507,8 +1505,7 @@ void Celebi2::sendPhases(int which, bool copyOnly)
     int cal = timerMs;
     if (which > 0 && session.X && !session.needsCalibration)
     {
-        int moved = huntAttempts.empty() ? huntMoved->value() : std::max(huntMoved->value(), huntAttempts.back().timerMoved);
-        cal = timerMs + framesToMs(*session.X) + framesToMs(moved);
+        cal = timerFor(timerMs, *session.X, -huntMoved->value());
     }
     QStringList ph, phMs;
     for (const auto &r : rows)
@@ -1733,7 +1730,7 @@ void Celebi2::fromJson(const json &j)
     playTimeEdit->setText(playTime);
     if (!huntAttempts.empty())
     {
-        huntMoved->setValue(huntAttempts.back().timerMoved);
+        huntMoved->setValue(-huntAttempts.back().timerMoved);
     }
     // calibration result: recompute from the cached grids when complete (fast)
     calResult.reset();
@@ -2037,7 +2034,7 @@ void Celebi2::refreshCal()
                      .arg(MIN_ATT);
             break;
         }
-        p << tr("Fit: Kenji class %1 · Timer correction %2").arg(best.kenji == 1 ? "1" : "≥2", signedMs(best.ms));
+        p << tr("Fit: Kenji class %1 · Timer correction %2").arg(best.kenji == 1 ? "1" : "≥2", signedMs(timerFor(0, best.X)));
         if (r.band)
         {
             const auto &bd = *r.band;
@@ -2058,9 +2055,9 @@ void Celebi2::refreshCal()
         if (r.state == CalState::Accepted && setup)
         {
             p << tr("Next: <b>set your PokeTimerPlus calibration to %1 ms</b> (%2 %3) for the hunt, then go to Plans.")
-                     .arg(timerMs + framesToMs(best.X))
+                     .arg(timerFor(timerMs, best.X))
                      .arg(timerMs)
-                     .arg(signedMs(framesToMs(best.X)));
+                     .arg(signedMs(timerFor(0, best.X)));
         }
         if (m1 && m1->fires)
         {
@@ -2086,7 +2083,7 @@ void Celebi2::refreshPlans()
     else
     {
         char rule = calResult->band ? calResult->band->rule : 'A';
-        int cal = timerMs + framesToMs(calResult->verdict.best.X);
+        int cal = timerFor(timerMs, calResult->verdict.best.X);
         // PokeFinderPlus: the hunt window. Plans are the same at any hour 00-03 for a carry class (FR hunt 2026-11-30); with no
         // minute carry, minutes from noMinuteCarryFrom keep the class; with one, stay at the calibration's hour and minutes.
         auto from = noMinuteCarryFrom(*calResult, calAttempts);
@@ -2151,7 +2148,7 @@ void Celebi2::refreshHunt()
     {
         const auto &a = huntAttempts[i];
         QString note = shinyStats(a.stats) ? tr("SHINY") : QString();
-        QStringList cells = { QString::number(a.plan), statsText(a.stats), QString::number(a.timerMoved), note };
+        QStringList cells = { QString::number(a.plan), statsText(a.stats), QString::number(-a.timerMoved), note };
         for (int c = 0; c < 4; c++)
         {
             huntTable->setItem(i, c, new QTableWidgetItem(cells[c]));
@@ -2186,12 +2183,12 @@ void Celebi2::refreshHunt()
         {
             if (adv.move)
             {
-                int c = huntAttempts.back().timerMoved;
+                int c = huntAttempts.back().timerMoved, add = -adv.move; // core frames late -> frames added to the timer
                 p << tr("<b>MOVE YOUR TIMER %1 frame(s) (%2)</b> and keep hunting; set \"Timer moved\" to %3 on the next attempts.")
-                         .arg(adv.move > 0 ? "+" + QString::number(adv.move) : QString::number(adv.move))
-                         .arg(signedMs(framesToMs(adv.move)))
-                         .arg(c + adv.move);
-                huntMoved->setValue(c + adv.move);
+                         .arg(add > 0 ? "+" + QString::number(add) : QString::number(add))
+                         .arg(signedMs(framesToMs(add)))
+                         .arg(-(c + adv.move));
+                huntMoved->setValue(-(c + adv.move));
             }
             QString what = QString::fromStdString(adv.advice);
             QString nice = what == "stay on plan 1" ? tr("stay on plan 1")

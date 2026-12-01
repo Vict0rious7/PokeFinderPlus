@@ -168,6 +168,11 @@ namespace Gen2
 
     /// ms for a timer offset in frames (SPEC 3.4: Δms = X × 1000 / 59.8312).
     int framesToMs(int frames);
+    /// The PokeTimerPlus calibration for the hunt. X (calibration) and moved (hunt "timer moved") are in the core's frames,
+    /// where +1 means the presses landed 1 frame late (shifted(): input k = plan input k - X). PokeTimerPlus adds its
+    /// calibration to the first phase, so late presses need less time: calTimerMs - (X + moved) frames. (Up to RC
+    /// 2026-11-30 the window added them: Victor's hunt of 2026-12-01 went from 1,594 to 1,661 ms instead of 1,527.)
+    int timerFor(int calTimerMs, int X, int moved = 0);
 }
 
 #endif // CELEBITOOL_HPP

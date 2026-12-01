@@ -327,3 +327,77 @@ void CelebiPackTest::phasesTable()
     }
     qInfo("phases table: %d plan phase lists identical to timer() on the title ROM", checked);
 }
+
+void CelebiPackTest::timerDirection()
+{
+    // Victor's FR RC hunt (2026-12-01, retail 3DS, save re-saved after the shiny): round 1 at 1,510 ms (10 attempts, not
+    // conclusive), then the +84 ms shift, round 2 at 1,594 ms (6 attempts, accepted at X +4). Both rounds measure the same
+    // timer only if a late fit (X > 0) lowers it: 1,510 + 0..1 frame vs 1,594 - 4 frames = 1,527. The old window added X
+    // (1,661 ms) and both hunt attempts at 1,661 fit plan 1 only 5-9 frames late (runs/t34).
+    QCOMPARE(timerFor(1594, 4), 1527);
+    QCOMPARE(timerFor(1594, 4, 1), 1510);
+    QCOMPARE(timerFor(1594, 0, -1), 1611);
+    QString dirs = qEnvironmentVariable("POKEFINDERPLUS_GEN2_PACK");
+    std::string dir;
+    for (const QString &d : dirs.split(':', Qt::SkipEmptyParts))
+    {
+        std::ifstream mf(fs::path(d.toStdString()) / "manifest.json");
+        if (mf.good() && json::parse(mf).value("lang", "") == "fr")
+        {
+            dir = d.toStdString();
+        }
+    }
+    if (dir.empty())
+    {
+        QSKIP("POKEFINDERPLUS_GEN2_PACK has no FR pack");
+    }
+    Visible v = standard();
+    v.raikou = v.entei = true;
+    auto [p, err] = loadPack(dir, v);
+    QVERIFY2(p, err.c_str());
+    auto attempts = [](const std::vector<std::pair<const char *, std::array<int, 6>>> &l) {
+        std::vector<Attempt> a;
+        for (const auto &[t, st] : l)
+        {
+            Attempt x;
+            x.ingame = t;
+            x.stats = st;
+            a.push_back(x);
+        }
+        return a;
+    };
+    auto r1 = attempts({ { "00:03", { 103, 66, 70, 71, 71, 71 } },
+                         { "00:06", { 106, 65, 73, 73, 73, 70 } },
+                         { "00:08", { 109, 65, 74, 74, 74, 70 } },
+                         { "00:10", { 106, 65, 73, 73, 73, 70 } },
+                         { "00:13", { 101, 72, 67, 69, 69, 68 } },
+                         { "00:16", { 100, 66, 65, 65, 65, 71 } },
+                         { "00:19", { 104, 69, 67, 71, 71, 66 } },
+                         { "00:21", { 108, 65, 71, 67, 67, 72 } },
+                         { "00:24", { 104, 70, 71, 72, 72, 66 } },
+                         { "00:27", { 103, 66, 66, 68, 68, 71 } } });
+    auto r2 = attempts({ { "00:30", { 108, 69, 72, 69, 69, 72 } },
+                         { "00:32", { 109, 65, 72, 70, 70, 69 } },
+                         { "00:34", { 101, 69, 73, 69, 69, 72 } },
+                         { "00:36", { 106, 65, 72, 69, 69, 69 } },
+                         { "00:38", { 101, 72, 67, 71, 71, 74 } },
+                         { "00:40", { 107, 74, 66, 71, 71, 66 } } });
+    auto fit = [&](const std::vector<Attempt> &a, int timerMs) {
+        GridCache cache;
+        seedCache(cache, p->cal);
+        return calibrate(nullptr, p->plan, v, a, 3, timerMs, cache);
+    };
+    CalOutcome o1 = fit(r1, 1510), o2 = fit(r2, 1594);
+    QCOMPARE(o1.state, CalState::ShiftTimer);
+    QCOMPARE(o1.verdict.best.kenji, 1);
+    QVERIFY(o1.verdict.best.X == 0 || o1.verdict.best.X == 1);
+    QCOMPARE(o2.state, CalState::Accepted);
+    QCOMPARE(o2.verdict.best.kenji, 1);
+    QCOMPARE(o2.verdict.best.X, 4);
+    QCOMPARE(o2.verdict.best.explained, 6);
+    int t1 = timerFor(1510, o1.verdict.best.X), t2 = timerFor(1594, o2.verdict.best.X);
+    QVERIFY2(std::abs(t1 - t2) <= framesToMs(2), (std::to_string(t1) + " vs " + std::to_string(t2)).c_str());
+    int old1 = 1510 + framesToMs(o1.verdict.best.X), old2 = 1594 + framesToMs(o2.verdict.best.X);
+    QVERIFY(std::abs(old1 - old2) > framesToMs(5)); // the old sign: 1,510 vs 1,661
+    qInfo("timer direction: round 1 -> %d ms, round 2 -> %d ms (old sign: %d vs %d)", t1, t2, old1, old2);
+}
