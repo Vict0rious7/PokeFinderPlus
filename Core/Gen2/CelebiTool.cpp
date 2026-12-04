@@ -218,10 +218,10 @@ namespace Gen2
 
     namespace
     {
-        std::vector<CalJob> jobsFor(const Visible &v, const std::vector<Attempt> &attempts, int accuracy)
+        std::vector<CalJob> jobsFor(const Visible &v, const std::vector<Attempt> &attempts, int accuracy, const GridCache &cache)
         {
             CrystalSave tpl(toolSave(v, 2));
-            return calJobs(tpl, readMinimal(tpl), attempts, { 1, 2 }, -40, 40, accuracy);
+            return calJobs(tpl, readMinimal(tpl), attempts, calKenjis(cache), -40, 40, accuracy);
         }
 
         bool has(const GridCache &cache, const std::string &key, int D)
@@ -231,10 +231,22 @@ namespace Gen2
         }
     }
 
+    std::vector<int> calKenjis(const GridCache &cal)
+    {
+        for (const auto &[key, g] : cal)
+        {
+            if (key.starts_with("g_0_"))
+            {
+                return { 0, 1, 2 };
+            }
+        }
+        return { 1, 2 };
+    }
+
     int calibrationTodo(const Plan &, const Visible &v, const std::vector<Attempt> &attempts, int accuracy, const GridCache &cache)
     {
         int n = 0;
-        for (const auto &j : jobsFor(v, attempts, accuracy))
+        for (const auto &j : jobsFor(v, attempts, accuracy, cache))
         {
             n += !has(cache, j.key, accuracy);
         }
@@ -340,7 +352,8 @@ namespace Gen2
                          std::optional<int> timerMs, GridCache &cache, int threads, const Progress &progress, const Cancel *cancel)
     {
         CalOutcome out;
-        auto jobs = jobsFor(v, attempts, accuracy);
+        const std::vector<int> kenjis = calKenjis(cache); // PokeFinderPlus: { 0, 1, 2 } once the cache holds a pack's Kenji 0 grids
+        auto jobs = jobsFor(v, attempts, accuracy, cache);
         std::vector<Grid> grids(jobs.size());
         bool ok = fill(
             static_cast<int>(jobs.size()), threads, [&](int i) { return has(cache, jobs[i].key, accuracy); },
@@ -367,7 +380,7 @@ namespace Gen2
         }
         int N = static_cast<int>(attempts.size());
         out.complete = true;
-        out.rank = calRank(attempts, inv, { 1, 2 }, accuracy);
+        out.rank = calRank(attempts, inv, kenjis, accuracy);
         out.verdict = calVerdict(out.rank, N);
         out.state = calState(out.verdict, N);
 

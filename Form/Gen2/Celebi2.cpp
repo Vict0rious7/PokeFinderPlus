@@ -2019,7 +2019,7 @@ void Celebi2::refreshGenerator()
     if (setup && calResult && calResult->state == CalState::Accepted)
     {
         char rule = calResult->band ? calResult->band->rule : 'A';
-        infoKenji->setText(setup->kenji == 1 ? "1" : "≥2");
+        infoKenji->setText(setup->kenji == 0 ? "0" : setup->kenji == 1 ? "1" : "≥2");
         infoCarry->setText(QString::number(setup->k));
         infoRule->setText(rule == 'A' ? tr("A (%1)").arg(resetText()) : tr("B (right after the minute changes)"));
         // PokeFinderPlus: the hunt window. Plans are the same at any hour 00-03 for a carry class (FR hunt 2026-11-30); with no
@@ -2104,7 +2104,7 @@ void Celebi2::refreshCal()
             QString head = tr("Accepted: %1 / %2 explained · Kenji Class %3 · Timer %4")
                                .arg(best.explained)
                                .arg(N)
-                               .arg(best.kenji == 1 ? "1" : "≥2", signedMs(timerFor(0, best.X)));
+                               .arg(best.kenji == 0 ? "0" : best.kenji == 1 ? "1" : "≥2", signedMs(timerFor(0, best.X)));
             if (r.band)
             {
                 head += tr(" · Reset %1").arg(QChar(r.band->rule));

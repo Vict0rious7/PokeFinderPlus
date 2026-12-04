@@ -28,6 +28,7 @@ private slots:
     void misfitAttempts();
     void twoCarryClocks();
     void twoCarryAttempts();
+    void farmPack();
 };
 
 #endif // CELEBIPACKTEST_HPP

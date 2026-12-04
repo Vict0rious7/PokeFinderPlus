@@ -129,6 +129,9 @@ namespace Gen2
     /// so any minute >= m - c_s + 1 has none (c_s: the attempt's seconds carry; unknown counts as 0). Empty when a carry was found.
     std::optional<int> noMinuteCarryFrom(const CalOutcome &r, const std::vector<Attempt> &attempts);
     /// Jobs still to compute for these attempts (the cache holds the rest).
+    /// PokeFinderPlus: the Kenji classes calibration ranks: { 0, 1, 2 } when `cal` holds raw Kenji 0 grids (keys g_0_..., packs of
+    /// the final farm, decision 41), else { 1, 2 } (the ROM path and the packs before it: unchanged).
+    std::vector<int> calKenjis(const GridCache &cal);
     int calibrationTodo(const Plan &p, const Visible &v, const std::vector<Attempt> &attempts, int accuracy, const GridCache &cache);
     CalOutcome calibrate(const RomPtr &rom, const Plan &p, const Visible &v, const std::vector<Attempt> &attempts, int accuracy,
                          std::optional<int> timerMs, GridCache &cache, int threads = 0, const Progress &progress = {},

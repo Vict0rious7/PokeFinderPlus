@@ -593,3 +593,72 @@ void CelebiPackTest::twoCarryAttempts()
     qInfo("two-carry: misfits %s fit the pack's grids; K1 X 0 grids recomputed from the ROM = the pack's; 00:08 at exact presses",
           qPrintable(line));
 }
+
+void CelebiPackTest::farmPack()
+{
+    // PokeFinderPlus: a final-farm pack (gpurunner farm/, pipeline T50): raw Kenji 0 grids and setups (decision 41), a 00:30 setup
+    // (IT count 0, decision 40) and hour-00 two-carry grids for Kenji 0 / 1 / 2 (decision 34, twocarry.grids, in the manifest)
+    QTemporaryDir tmp;
+    fs::path dir = tmp.path().toStdString();
+    json m = makePack(dir);
+    fs::path vd = dir / "r00";
+    {
+        auto [p, err] = loadPack(dir.string(), standard(), "abc"); // the pre-farm pack: two Kenji classes, as before
+        QVERIFY2(p.has_value(), err.c_str());
+        QCOMPARE(calKenjis(p->cal), std::vector<int>({ 1, 2 }));
+        QVERIFY(p->twoCarry.empty());
+        QCOMPARE(p->setup(1, 0)->clock, std::string("02:30"));
+    }
+    GridCache cal = loadGrids((vd / "cal.grids").string()), two;
+    Grid g = cal.begin()->second;
+    cal["g_0_0_02_+00"] = g;
+    saveGrids((vd / "cal.grids").string(), cal);
+    for (int ke : { 0, 1, 2 })
+    {
+        for (int p = 0; p < 2; p++)
+        {
+            char key[32];
+            std::snprintf(key, sizeof key, "c2_%d_%d_00_%+03d", ke, p, 0);
+            two[key] = g;
+        }
+    }
+    saveGrids((vd / "twocarry.grids").string(), two);
+    json setups = json::parse(std::ifstream(vd / "setups.json"));
+    json s0 = setups[0], s1 = setups[0];
+    s0["kenji"] = 0;
+    s0["plans"][0]["final"] = 2310;
+    s1["clock"] = "00:30";
+    s1["plans"][0]["final"] = 2311;
+    setups.push_back(s0);
+    setups.push_back(s1);
+    std::ofstream(vd / "setups.json") << setups.dump();
+    json files;
+    for (const char *f : { "plan.json", "cal.grids", "flag.grids", "setups.json", "switch_ke1_k0.grids", "twocarry.grids" })
+    {
+        files[f] = sha1Of(vd / f);
+    }
+    m["variants"]["r00"]["files"] = files;
+    m["pipeline_hash"] = knownPackPipelines().back();
+    std::ofstream(dir / "manifest.json") << m.dump();
+
+    auto [p, err] = loadPack(dir.string(), standard(), "abc");
+    QVERIFY2(p.has_value(), err.c_str());
+    QCOMPARE(calKenjis(p->cal), std::vector<int>({ 0, 1, 2 }));
+    QCOMPARE(p->setup(1, 0)->plans[0].final, 2309); // the 02:30 setup, not the 00:30 one
+    QCOMPARE(p->setup(0, 0)->plans[0].final, 2310); // raw Kenji 0: its own class
+    QCOMPARE(p->setupAt(1, 0, "00:30")->plans[0].final, 2311);
+    QVERIFY(p->setupAt(0, 0, "00:30") == nullptr);
+    QCOMPARE(p->twoCarry.size(), std::size_t(6));
+    Attempt a;
+    a.ingame = "00:12";
+    a.stats = dvStats(0x1234);
+    auto fit = attemptsTwoCarry({ a }, p->twoCarry);
+    QVERIFY(fit[0].has_value() && *fit[0]);
+    {
+        std::ofstream f(vd / "twocarry.grids", std::ios::binary | std::ios::app); // listed in the manifest: checked like any file
+        f << 'x';
+    }
+    auto [q, e] = loadPack(dir.string(), standard(), "abc");
+    QVERIFY(!q.has_value());
+    QVERIFY2(e.find("twocarry.grids") != std::string::npos, e.c_str());
+}

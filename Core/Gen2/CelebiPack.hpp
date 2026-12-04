@@ -38,6 +38,7 @@ namespace Gen2
         double e3 = 0, e3se = 0, e3median = 0, e3p90 = 0; // effort per player (attempts + 3 x re-saves), P1 law
         std::string switchFile; // switch-rule grids of the two plans (G2GRID), relative to the variant dir
         std::string kcheckFile; // carry-check grids of the two plans (CelebiCarryCheck), relative to the variant dir; empty = none
+        std::string clock = "02:30"; // PokeFinderPlus: the setup's search / save clock (final farm: IT count 0 also at "00:30")
     };
 
     struct Pack
@@ -48,7 +49,8 @@ namespace Gen2
         GridCache cal, flag;
         GridCache twoCarry; // PokeFinderPlus: <variant>/twocarry.grids when the pack has it (hour-00 two-carry clocks; empty if not)
         std::vector<PackSetup> setups;
-        const PackSetup *setup(int kenji, int k) const;
+        const PackSetup *setup(int kenji, int k) const; // the 02:30 setup of this Kenji class (0, 1, >= 2) and carry count
+        const PackSetup *setupAt(int kenji, int k, const std::string &clock) const; // PokeFinderPlus: a setup at another clock
         GridCache switchGrids(const PackSetup &s) const;
         GridCache kcheckGrids(const PackSetup &s) const; // empty when the pack has none for this setup
     };

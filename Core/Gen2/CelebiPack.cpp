@@ -22,6 +22,10 @@ namespace Gen2
         // runs/t32 mkpack.py "pipeline" section hash (2026-11-30): DE / IT / ES / EN, every grid from aa2c8852; widens also for a missing
         // plan 2; final < 3300 at every D; carry-check grids
         constexpr const char *PACK_PIPELINE_T32 = "3187480899edcca11b3b82fe84799ffd976dd8a31bd1056640b3ce8d19a35cf8";
+        // gpurunner farm/pipeline.py section hash (final farm, t50 plan, 2026-12-04): E5 re-search (fsearch D 7 all jobs, rates on the
+        // served classes, class-mix ranking M 20 + reference pairs), raw Kenji 0 calibration grids and setups, hour-00 two-carry
+        // grids (twocarry.grids), IT count-0 setups at 00:30
+        constexpr const char *PACK_PIPELINE_T50 = "PIPELINE_T50_HASH";
     }
 
     const std::vector<std::string> &knownPackCores()
@@ -34,7 +38,7 @@ namespace Gen2
     const std::vector<std::string> &knownPackPipelines()
     {
         // runs/t31 (FR, 2026-11-29), runs/t32 (DE / IT / ES / EN, 2026-11-30): see the manifest's "pipeline" for what each covers
-        static const std::vector<std::string> v { PACK_PIPELINE_T31, PACK_PIPELINE_T32 };
+        static const std::vector<std::string> v { PACK_PIPELINE_T31, PACK_PIPELINE_T32, PACK_PIPELINE_T50 };
         return v;
     }
 
@@ -64,9 +68,14 @@ namespace Gen2
 
     const PackSetup *Pack::setup(int kenji, int k) const
     {
+        return setupAt(kenji, k, "02:30");
+    }
+
+    const PackSetup *Pack::setupAt(int kenji, int k, const std::string &clock) const
+    {
         for (const auto &s : setups)
         {
-            if (s.kenji == std::min(kenji, 2) && s.k == k)
+            if (s.kenji == std::min(kenji, 2) && s.k == k && s.clock == clock)
             {
                 return &s;
             }
@@ -206,6 +215,7 @@ namespace Gen2
                 }
                 x.switchFile = s.value("switch", "");
                 x.kcheckFile = s.value("kcheck", "");
+                x.clock = s.value("clock", "02:30"); // PokeFinderPlus: final farm (IT count 0 also at 00:30); older packs: 02:30
                 p.setups.push_back(std::move(x));
             }
         } catch (const std::exception &e)
@@ -230,7 +240,8 @@ namespace Gen2
         M1Result r;
         r.N = static_cast<int>(attempts.size());
         CrystalSave tpl(toolSave(v, 2)); // the job list of CelebiTool.cpp's calibrate
-        auto jobs = calJobs(tpl, readMinimal(tpl), attempts, { 1, 2 }, -40, 40, accuracy);
+        const std::vector<int> kenjis = calKenjis(cal);
+        auto jobs = calJobs(tpl, readMinimal(tpl), attempts, kenjis, -40, 40, accuracy);
         CalIndex normal, flagged;
         for (const auto &j : jobs)
         {
@@ -252,7 +263,7 @@ namespace Gen2
             }
             calIndexAdd(flagged, j.kenji, j.k, j.hour, f->second);
         }
-        auto rn = calRank(attempts, normal, { 1, 2 }, accuracy), rf = calRank(attempts, flagged, { 1, 2 }, accuracy);
+        auto rn = calRank(attempts, normal, kenjis, accuracy), rf = calRank(attempts, flagged, kenjis, accuracy);
         r.normal = rn.empty() ? 0 : rn[0].explained;
         r.flag = rf.empty() ? 0 : rf[0].explained;
         r.fires = r.flag >= r.N - 2 && r.flag - r.normal >= 1;
