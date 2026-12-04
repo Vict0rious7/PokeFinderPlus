@@ -25,7 +25,7 @@ namespace Gen2
         // gpurunner farm/pipeline.py section hash (final farm, t50 plan, 2026-12-04): E5 re-search (fsearch D 7 all jobs, rates on the
         // served classes, class-mix ranking M 20 + reference pairs), raw Kenji 0 calibration grids and setups, hour-00 two-carry
         // grids (twocarry.grids), IT count-0 setups at 00:30
-        constexpr const char *PACK_PIPELINE_T50 = "PIPELINE_T50_HASH";
+        constexpr const char *PACK_PIPELINE_T50 = "3b23cf5696b0e595e083f9461e818f3b5a912328f6d88857450af54706ea4fab";
     }
 
     const std::vector<std::string> &knownPackCores()
