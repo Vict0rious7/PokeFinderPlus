@@ -16,7 +16,8 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
- * PokeFinderPlus: new file. Checks the XY TID code against 6genTidSearch's own code (Test/Gen6/xytid_6gentidsearch.json).
+ * PokeFinderPlus: new file. Checks the XY TID code against 6genTidSearch's own code (Test/Gen6/xytid_6gentidsearch.json),
+ * and its Model::Game against new games played in an emulator (X v1.5, Azahar, 2026-12-06).
  */
 
 #include "XYTidTest.hpp"
@@ -123,7 +124,7 @@ void XYTidTest::timeline()
     QFETCH(int, number);
     const json &c = golden()["timeline"][number];
     bool boy = c["male"].get<bool>();
-    XYTid::Session session(words(c["state"]), c["elapsedMs"].get<u32>());
+    XYTid::Session session(words(c["state"]), c["elapsedMs"].get<u32>(), XYTid::Model::SixGenTidSearch);
     std::vector<u32> blinks;
     for (const auto &n : c["nudges"])
     {
@@ -138,7 +139,7 @@ void XYTidTest::timeline()
         QCOMPARE(session.step(press, boy), i + 1);
     }
     QVERIFY(!session.hasSnapshot());
-    session.advanceTo(steps[3].get<u32>() + (boy ? XYTid::STEP4_RESET_BOY : XYTid::STEP4_RESET_GIRL), &blinks);
+    session.advanceTo(steps[3].get<u32>() + XYTid::step4Reset(boy, XYTid::Model::SixGenTidSearch), &blinks);
     QVERIFY(session.hasSnapshot());
 
     const json &snap = c["snapshot"];
@@ -170,6 +171,91 @@ void XYTidTest::timeline()
         QCOMPARE(list[i].wait, r[5].get<u32>());
         QCOMPARE(list[i].window, r[6].get<u32>());
     }
+}
+
+void XYTidTest::gameTimeline_data()
+{
+    // Two new games in Azahar (X v1.5), same inputs except the protagonist: TinyMT state and counters on the frame before
+    // the 4th step's reset, the frames with TinyMT draws from there (read every frame), and the press -> ID map (A pressed
+    // at every even frame for the boy; every boundary bisected to 2 frames for the girl). Frames are emulator frames.
+    QTest::addColumn<bool>("boy");
+    QTest::addColumn<std::vector<u32>>("state");
+    QTest::addColumn<std::vector<u32>>("counters");
+    QTest::addColumn<u32>("press4"); // 4th step press ("Oui")
+    QTest::addColumn<std::vector<u32>>("draws");
+    QTest::addColumn<std::vector<std::vector<u32>>>("rowStarts"); // first A press giving {TID, SID}
+
+    QTest::newRow("boy") << true << std::vector<u32> { 0x211915ba, 0xfbce9522, 0xd7b2c12a, 0x2e85e40d } << std::vector<u32> { 1, 49, 327 }
+                         << 7002u << std::vector<u32> { 7118, 7166, 7336, 7350, 7444, 7536, 7594, 7774, 7816, 7986, 7992, 8032 }
+                         << std::vector<std::vector<u32>> { { 7308, 30887, 59682 }, { 7436, 19701, 7036 },  { 7650, 56045, 33352 },
+                                                            { 7652, 62385, 43556 }, { 7738, 7181, 12892 },  { 7792, 2465, 3487 },
+                                                            { 8012, 34818, 58950 }, { 8042, 31273, 19585 }, { 8154, 57653, 21778 } };
+    QTest::newRow("girl") << false << std::vector<u32> { 0xfbce9522, 0x58c2d0c4, 0x488449c9, 0x2e68d4dd }
+                          << std::vector<u32> { 175, 3, 281 } << 7026u << std::vector<u32> { 7164, 7166, 7338, 7394, 7444, 7536, 7596 }
+                          << std::vector<std::vector<u32>> { { 7352, 30887, 59682 }, { 7436, 19701, 7036 },  { 7650, 56045, 33352 },
+                                                             { 7652, 62385, 43556 }, { 7740, 7181, 12892 },  { 7836, 2465, 3487 },
+                                                             { 8012, 34818, 58950 }, { 8044, 31273, 19585 }, { 8154, 57653, 21778 },
+                                                             { 8264, 30148, 21131 } };
+}
+
+void XYTidTest::gameTimeline()
+{
+    QFETCH(bool, boy);
+    QFETCH(std::vector<u32>, state);
+    QFETCH(std::vector<u32>, counters);
+    QFETCH(u32, press4);
+    QFETCH(std::vector<u32>, draws);
+    QFETCH(std::vector<std::vector<u32>>, rowStarts);
+
+    // The emulator runs the scene after the A press longer than the hardware ID_DRAW was timed on: a constant offset
+    constexpr u32 emulatorOffset = 65;
+    const u32 snapFrame = press4 + XYTid::step4Reset(boy, XYTid::Model::Game);
+    XYTid::Timeline snapshot({ state[0], state[1], state[2], state[3] }, 0); // no first draws: the state is read mid-scene
+    snapshot.setNpc(4);
+    for (int i = 0; i < 3; i++)
+    {
+        snapshot.setCounter(i, counters[i]);
+    }
+    snapshot.resetCounter(XYTid::PROTAGONIST);
+
+    XYTid::Timeline t = snapshot;
+    std::vector<u32> drawFrames;
+    for (u32 frame = snapFrame; drawFrames.size() < draws.size(); frame++)
+    {
+        u32 before = t.getDrawn();
+        t.processFrame();
+        if (t.getDrawn() != before)
+        {
+            drawFrames.push_back(frame);
+        }
+    }
+    QCOMPARE(drawFrames, draws);
+
+    std::vector<XYTid::Row> list = XYTid::waitList(snapshot, boy, 40);
+    for (const auto &start : rowStarts)
+    {
+        auto row
+            = std::find_if(list.begin(), list.end(), [&](const XYTid::Row &r) { return r.id.tid == start[1] && r.id.sid == start[2]; });
+        QVERIFY(row != list.end());
+        QCOMPARE(press4 + row->wait, start[0] + emulatorOffset);
+    }
+
+    // 6genTidSearch's timeline misses the protagonist's draws by 2 frames (and the girl's reset), so some rows start elsewhere
+    XYTid::Timeline bzl({ state[0], state[1], state[2], state[3] }, 0, XYTid::Model::SixGenTidSearch);
+    bzl.setNpc(4);
+    for (int i = 0; i < 3; i++)
+    {
+        bzl.setCounter(i, counters[i]);
+    }
+    bzl.resetCounter(XYTid::PROTAGONIST);
+    std::vector<XYTid::Row> old = XYTid::waitList(bzl, boy, 40);
+    int differ = 0;
+    for (const auto &start : rowStarts)
+    {
+        auto row = std::find_if(old.begin(), old.end(), [&](const XYTid::Row &r) { return r.id.tid == start[1] && r.id.sid == start[2]; });
+        differ += row == old.end() || press4 + row->wait != start[0] + emulatorOffset;
+    }
+    QVERIFY(differ > 0);
 }
 
 void XYTidTest::searchNearBase()

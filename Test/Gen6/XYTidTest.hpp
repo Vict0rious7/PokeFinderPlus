@@ -34,6 +34,8 @@ private slots:
     void hitFrame();
     void timeline_data();
     void timeline();
+    void gameTimeline_data();
+    void gameTimeline();
     void searchNearBase();
     void idList();
     void handoff();
