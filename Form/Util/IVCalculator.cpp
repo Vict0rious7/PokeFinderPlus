@@ -168,11 +168,14 @@ void IVCalculator::addEntry()
     ui->gridLayoutEntry->addWidget(spd, rows, 5);
     ui->gridLayoutEntry->addWidget(spe, rows, 6);
 
-    // PokeFinderPlus: Pokemon defeated since the previous entry
-    auto *koButton = new QPushButton("0", ui->scrollAreaWidgetContents);
-    int row = rows;
-    connect(koButton, &QPushButton::clicked, this, [this, row] { editKOs(row); });
-    ui->gridLayoutEntry->addWidget(koButton, rows, 7);
+    // PokeFinderPlus: Pokemon defeated since the previous entry. The first entry is the stats when obtained (0 EVs).
+    if (rows > 1)
+    {
+        auto *koButton = new QPushButton("0", ui->scrollAreaWidgetContents);
+        int row = rows;
+        connect(koButton, &QPushButton::clicked, this, [this, row] { editKOs(row); });
+        ui->gridLayoutEntry->addWidget(koButton, rows, 7);
+    }
     kos.emplace_back();
 }
 
