@@ -28,6 +28,7 @@
 
         <file alias="static6_3dsrngtool.json">Gen6/static6_3dsrngtool.json</file> <!-- PokeFinderPlus -->
         <file alias="wild6_3dsrngtool.json">Gen6/wild6_3dsrngtool.json</file> <!-- PokeFinderPlus -->
+        <file alias="egg6_3dsrngtool.json">Gen6/egg6_3dsrngtool.json</file> <!-- PokeFinderPlus -->
         <file alias="xytid_6gentidsearch.json">Gen6/xytid_6gentidsearch.json</file> <!-- PokeFinderPlus -->
         <file alias="orastid_6gentidsearch.json">Gen6/orastid_6gentidsearch.json</file> <!-- PokeFinderPlus -->
 

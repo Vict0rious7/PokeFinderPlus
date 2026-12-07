@@ -244,6 +244,8 @@ add_library(PokeFinderCore STATIC
     Gen5/Tools/AdjacentSeedsCalculator.hpp
     Gen6/Encounters6.cpp
     Gen6/Encounters6.hpp
+    Gen6/Generators/EggGenerator6.cpp
+    Gen6/Generators/EggGenerator6.hpp
     Gen6/Generators/IDGenerator6.cpp
     Gen6/Generators/IDGenerator6.hpp
     Gen6/Generators/StaticGenerator6.cpp
@@ -264,6 +266,7 @@ add_library(PokeFinderCore STATIC
     Gen6/Wild6.hpp
     Gen6/WildArea6.hpp
     Gen6/WildEncounters6.cpp
+    Gen6/States/EggState6.hpp
     Gen6/States/State6.hpp
     Gen6/XYTid.cpp
     Gen6/XYTid.hpp
