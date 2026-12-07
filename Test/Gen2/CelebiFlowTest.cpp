@@ -100,12 +100,12 @@ void CelebiFlowTest::replayAndPeek()
     {
         f.add(t, s);
     }
-    json before = f.peek(50).timerMs;
+    int before = f.peek(50).timerMs;
     for (int t = 0; t < FLOW_NIGHT_END; t++) // peek at every minute changes nothing
     {
         f.peek(t);
     }
-    QCOMPARE(json(f.peek(50).timerMs), before);
+    QCOMPARE(f.peek(50).timerMs, before);
     f.add(38, { 101, 72, 67, 71, 71, 74 });
     if (f.peek(41).ask == CelebiFlow::Ask::Resave)
     {
