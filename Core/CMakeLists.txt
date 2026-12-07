@@ -260,6 +260,8 @@ add_library(PokeFinderCore STATIC
     Gen6/Searchers/BlinkSearcher6.hpp
     Gen6/Searchers/OrasSearcher6.cpp
     Gen6/Searchers/OrasSearcher6.hpp
+    Gen6/Searchers/SaveSeedSearcher6.cpp
+    Gen6/Searchers/SaveSeedSearcher6.hpp
     Gen6/Searchers/SeedSearcher6.cpp
     Gen6/Searchers/SeedSearcher6.hpp
     Gen6/StaticTemplate6.hpp
