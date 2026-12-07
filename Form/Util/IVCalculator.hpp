@@ -18,6 +18,7 @@
  *
  * Modified 2026-11-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
  * setGame().
+ * Modified 2026-12-07: KOs per entry (EVs).
  */
 
 #ifndef IVCALCULATOR_HPP
@@ -25,6 +26,8 @@
 
 #include <Core/Global.hpp>
 #include <QWidget>
+#include <utility> // PokeFinderPlus
+#include <vector> // PokeFinderPlus
 
 enum class Game : u32;
 
@@ -75,6 +78,9 @@ private:
 
     int rows;
 
+    // PokeFinderPlus: Pokemon defeated before each entry (since the previous one), as (species, count)
+    std::vector<std::vector<std::pair<u16, u16>>> kos;
+
     /**
      * @brief Updates label with string representation of IV range
      *
@@ -82,6 +88,13 @@ private:
      * @param ivs IVs to display
      */
     void displayIVs(QLabel *label, const std::vector<u8> &ivs);
+
+    /**
+     * @brief PokeFinderPlus: edits the Pokemon defeated before entry \p row
+     *
+     * @param row Entry row (1 = first)
+     */
+    void editKOs(int row);
 
 private slots:
     /**

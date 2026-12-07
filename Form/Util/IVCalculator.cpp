@@ -18,6 +18,7 @@
  *
  * Modified 2026-11-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
  * Gen 6 (XY, ORAS) in the game list; setGame().
+ * Modified 2026-12-07: KOs per entry, turned into EVs (EVTracker); invalid entry message.
  */
 
 #include "IVCalculator.hpp"
@@ -27,6 +28,11 @@
 #include <Core/Parents/PersonalLoader.hpp>
 #include <Core/Util/IVChecker.hpp>
 #include <Core/Util/Translator.hpp>
+#include <Form/Controls/ComboBox.hpp> // PokeFinderPlus
+#include <QDialog> // PokeFinderPlus
+#include <QGridLayout> // PokeFinderPlus
+#include <QMessageBox> // PokeFinderPlus
+#include <QPushButton> // PokeFinderPlus
 #include <QSettings>
 #include <QSpinBox>
 #include <algorithm>
@@ -161,6 +167,16 @@ void IVCalculator::addEntry()
     ui->gridLayoutEntry->addWidget(spa, rows, 4);
     ui->gridLayoutEntry->addWidget(spd, rows, 5);
     ui->gridLayoutEntry->addWidget(spe, rows, 6);
+
+    // PokeFinderPlus: Pokemon defeated since the previous entry. The first entry is the stats when obtained (0 EVs).
+    if (rows > 1)
+    {
+        auto *koButton = new QPushButton("0", ui->scrollAreaWidgetContents);
+        int row = rows;
+        connect(koButton, &QPushButton::clicked, this, [this, row] { editKOs(row); });
+        ui->gridLayoutEntry->addWidget(koButton, rows, 7);
+    }
+    kos.emplace_back();
 }
 
 void IVCalculator::altformIndexChanged(int index)
@@ -179,6 +195,89 @@ void IVCalculator::altformIndexChanged(int index)
         ui->labelBaseSpAValue->setText(QString::number(stats[3]));
         ui->labelBaseSpDValue->setText(QString::number(stats[4]));
         ui->labelBaseSpeValue->setText(QString::number(stats[5]));
+    }
+}
+
+void IVCalculator::editKOs(int row)
+{
+    // PokeFinderPlus: Pokemon defeated before entry row (since the previous entry), Exp. Share and hordes included
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("KOs"));
+    auto *layout = new QGridLayout(&dialog);
+
+    auto *entries = new QGridLayout();
+    entries->addWidget(new QLabel(tr("Pokémon"), &dialog), 0, 0);
+    entries->addWidget(new QLabel(tr("Count"), &dialog), 0, 1);
+
+    std::vector<std::pair<ComboBox *, QSpinBox *>> lines;
+    auto addLine = [&](u16 specie, u16 count) {
+        auto *pokemon = new ComboBox(&dialog);
+        for (int i = 0; i < ui->comboBoxPokemon->count(); i++)
+        {
+            pokemon->addItem(ui->comboBoxPokemon->itemText(i), ui->comboBoxPokemon->itemData(i));
+        }
+        pokemon->enableAutoComplete();
+        int index = pokemon->findData(specie);
+        pokemon->setCurrentIndex(index == -1 ? 0 : index);
+
+        auto *number = new QSpinBox(&dialog);
+        number->setRange(1, 999);
+        number->setValue(count);
+
+        int line = static_cast<int>(lines.size()) + 1;
+        entries->addWidget(pokemon, line, 0);
+        entries->addWidget(number, line, 1);
+        lines.emplace_back(pokemon, number);
+    };
+
+    for (const auto &[specie, count] : kos[row - 1])
+    {
+        addLine(specie, count);
+    }
+
+    auto *add = new QPushButton(tr("Add row"), &dialog);
+    auto *remove = new QPushButton(tr("Remove row"), &dialog);
+    auto *ok = new QPushButton(tr("OK"), &dialog);
+    ok->setDefault(true);
+
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        // Same Pokemon as the previous line: farming one species is the usual case
+        addLine(lines.empty() ? 0 : lines.back().first->getCurrentUShort(), 1);
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        if (!lines.empty())
+        {
+            delete lines.back().first;
+            delete lines.back().second;
+            lines.pop_back();
+        }
+    });
+    connect(ok, &QPushButton::clicked, &dialog, &QDialog::accept);
+
+    layout->addWidget(add, 0, 0);
+    layout->addWidget(remove, 0, 1);
+    layout->addWidget(ok, 0, 2);
+    layout->addLayout(entries, 1, 0, 1, 3);
+    layout->setRowStretch(2, 1);
+
+    if (lines.empty())
+    {
+        add->click();
+    }
+
+    if (dialog.exec() == QDialog::Accepted)
+    {
+        std::vector<std::pair<u16, u16>> entry;
+        int total = 0;
+        for (const auto &[pokemon, number] : lines)
+        {
+            entry.emplace_back(pokemon->getCurrentUShort(), number->value());
+            total += number->value();
+        }
+        kos[row - 1] = entry;
+
+        auto *button = reinterpret_cast<QPushButton *>(ui->gridLayoutEntry->itemAtPosition(row, 7)->widget());
+        button->setText(QString::number(total));
     }
 }
 
@@ -213,7 +312,25 @@ void IVCalculator::findIVs()
     u8 altform = ui->comboBoxAltForm->currentIndex();
     const PersonalInfo *info = PersonalLoader::getPersonal(version, specie, altform);
 
-    auto ivs = IVChecker::calculateIVRange(info->getStats(), stats, levels, nature, characteristic, hiddenPower);
+    // PokeFinderPlus: EVs from the Pokemon defeated before each entry
+    std::vector<std::vector<EVEvent>> events;
+    bool hasKOs = false;
+    for (const auto &entry : kos)
+    {
+        std::vector<EVEvent> &current = events.emplace_back();
+        for (const auto &[ko, count] : entry)
+        {
+            EVEvent event;
+            event.specie = ko;
+            event.countMin = count;
+            event.countMax = count;
+            current.emplace_back(event);
+            hasKOs = true;
+        }
+    }
+    std::vector<EVRange> evs = EVTracker::track(version, events);
+
+    auto ivs = IVChecker::calculateIVRange(info->getStats(), stats, levels, evs, nature, characteristic, hiddenPower);
 
     displayIVs(ui->labelHPIVValue, ivs[0]);
     displayIVs(ui->labelAtkIVValue, ivs[1]);
@@ -222,7 +339,16 @@ void IVCalculator::findIVs()
     displayIVs(ui->labelSpDIVValue, ivs[4]);
     displayIVs(ui->labelSpeIVValue, ivs[5]);
 
-    auto nextLevel = IVChecker::nextLevel(info->getStats(), ivs, levels.back(), nature);
+    if (hasKOs && std::ranges::any_of(ivs, [](const std::vector<u8> &stat) { return stat.empty(); }))
+    {
+        int row = IVChecker::invalidEntry(info->getStats(), stats, levels, evs, nature, characteristic);
+        if (row != -1)
+        {
+            QMessageBox::warning(this, tr("Invalid"), tr("No IVs fit row %1").arg(row + 1));
+        }
+    }
+
+    auto nextLevel = IVChecker::nextLevel(info->getStats(), ivs, levels.back(), nature, evs.back()); // PokeFinderPlus: EVs
     ui->labelNextLevelValue->setText(QString("%1, %2, %3, %4, %5, %6")
                                          .arg(nextLevel[0])
                                          .arg(nextLevel[1])
@@ -338,7 +464,7 @@ void IVCalculator::removeEntry()
         return;
     }
 
-    for (int column = 0; column < 7; column++)
+    for (int column = 0; column < 8; column++) // PokeFinderPlus: KOs column
     {
         QLayoutItem *item = ui->gridLayoutEntry->itemAtPosition(rows, column);
         ui->gridLayoutEntry->removeItem(item);
@@ -347,5 +473,6 @@ void IVCalculator::removeEntry()
         delete item;
     }
 
+    kos.pop_back(); // PokeFinderPlus
     rows--;
 }

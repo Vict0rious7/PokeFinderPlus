@@ -15,6 +15,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ *
+ * Modified 2026-12-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
+ * EVs per stat entry, invalidEntry(), nextEVs().
  */
 
 #include "IVChecker.hpp"
@@ -34,11 +37,12 @@ namespace
      * @param level Pokemon level
      * @param nature Pokemon nature
      * @param characteristic Pokemon characteristic
+     * @param ev Pokemon EVs (PokeFinderPlus)
      *
      * @return Array of IV ranges for each stat
      */
     std::array<std::vector<u8>, 6> calculateIVs(const std::array<u8, 6> &baseStats, const std::array<u16, 6> &stats, u8 level, u8 nature,
-                                                u8 characteristic)
+                                                u8 characteristic, const EVRange &ev)
     {
         std::array<u8, 6> minIVs = { 31, 31, 31, 31, 31, 31 };
         std::array<u8, 6> maxIVs = { 0, 0, 0, 0, 0, 0 };
@@ -47,25 +51,30 @@ namespace
         {
             for (u8 iv = 0; iv < 32; iv++)
             {
-                u16 stat;
-                if (nature != 255)
+                // PokeFinderPlus: EVs add EV / 4 next to the IV in the stat formula; any EV in the entry's range can match
+                for (u16 e = ev.min[i] / 4; e <= ev.max[i] / 4; e++)
                 {
-                    stat = Nature::computeStat(baseStats[i], iv, nature, level, i);
-                    if (stat == stats[i])
+                    u8 value = iv + e;
+                    u16 stat;
+                    if (nature != 255)
                     {
-                        minIVs[i] = std::min(iv, minIVs[i]);
-                        maxIVs[i] = std::max(iv, maxIVs[i]);
+                        stat = Nature::computeStat(baseStats[i], value, nature, level, i);
+                        if (stat == stats[i])
+                        {
+                            minIVs[i] = std::min(iv, minIVs[i]);
+                            maxIVs[i] = std::max(iv, maxIVs[i]);
+                        }
                     }
-                }
-                else
-                {
-                    // Hard pass nature as Hardy to not modify the stat
-                    stat = Nature::computeStat(baseStats[i], iv, 0, level, i);
-                    if (stat == stats[i]
-                        || (i != 0 && (static_cast<u16>(stat * 0.9f) == stats[i] || static_cast<u16>(stat * 1.1f) == stats[i])))
+                    else
                     {
-                        minIVs[i] = std::min(iv, minIVs[i]);
-                        maxIVs[i] = std::max(iv, maxIVs[i]);
+                        // Hard pass nature as Hardy to not modify the stat
+                        stat = Nature::computeStat(baseStats[i], value, 0, level, i);
+                        if (stat == stats[i]
+                            || (i != 0 && (static_cast<u16>(stat * 0.9f) == stats[i] || static_cast<u16>(stat * 1.1f) == stats[i])))
+                        {
+                            minIVs[i] = std::min(iv, minIVs[i]);
+                            maxIVs[i] = std::max(iv, maxIVs[i]);
+                        }
                     }
                 }
             }
@@ -115,10 +124,18 @@ namespace
 std::array<std::vector<u8>, 6> IVChecker::calculateIVRange(const std::array<u8, 6> &baseStats, const std::vector<std::array<u16, 6>> &stats,
                                                            const std::vector<u8> &level, u8 nature, u8 characteristic, u8 hiddenPower)
 {
+    // PokeFinderPlus: 0 EVs
+    return calculateIVRange(baseStats, stats, level, { }, nature, characteristic, hiddenPower);
+}
+
+std::array<std::vector<u8>, 6> IVChecker::calculateIVRange(const std::array<u8, 6> &baseStats, const std::vector<std::array<u16, 6>> &stats,
+                                                           const std::vector<u8> &level, const std::vector<EVRange> &evs, u8 nature,
+                                                           u8 characteristic, u8 hiddenPower)
+{
     std::array<std::vector<u8>, 6> ivs;
     for (size_t i = 0; i < stats.size(); i++)
     {
-        auto current = calculateIVs(baseStats, stats[i], level[i], nature, characteristic);
+        auto current = calculateIVs(baseStats, stats[i], level[i], nature, characteristic, i < evs.size() ? evs[i] : EVRange());
 
         if (i == 0)
         {
@@ -196,7 +213,73 @@ std::array<std::vector<u8>, 6> IVChecker::calculateIVRange(const std::array<u8, 
     return ivs;
 }
 
+int IVChecker::invalidEntry(const std::array<u8, 6> &baseStats, const std::vector<std::array<u16, 6>> &stats, const std::vector<u8> &level,
+                            const std::vector<EVRange> &evs, u8 nature, u8 characteristic)
+{
+    std::array<std::vector<u8>, 6> ivs;
+    for (size_t i = 0; i < stats.size(); i++)
+    {
+        auto current = calculateIVs(baseStats, stats[i], level[i], nature, characteristic, i < evs.size() ? evs[i] : EVRange());
+        for (size_t j = 0; j < 6; j++)
+        {
+            if (i == 0)
+            {
+                ivs[j] = current[j];
+            }
+            else
+            {
+                std::vector<u8> temp;
+                std::ranges::set_intersection(ivs[j], current[j], std::back_inserter(temp));
+                ivs[j] = temp;
+            }
+        }
+
+        if (std::ranges::any_of(ivs, [](const std::vector<u8> &stat) { return stat.empty(); }))
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+std::array<u16, 6> IVChecker::nextEVs(const std::array<u8, 6> &baseStats, const std::array<std::vector<u8>, 6> &ivs, u8 level, u8 nature,
+                                      const EVRange &ev, u16 cap)
+{
+    std::array<u16, 6> evs = { };
+    for (int i = 0; i < 6; i++)
+    {
+        const std::vector<u8> &statIVs = ivs[i];
+        if (statIVs.size() < 2 || ev.min[i] != ev.max[i])
+        {
+            continue;
+        }
+
+        for (u16 e = ev.min[i] / 4 + 1; evs[i] == 0 && e * 4 <= cap; e++)
+        {
+            for (size_t j = 1; j < statIVs.size(); j++)
+            {
+                u8 n = nature != 255 ? nature : 0;
+                u16 previous = Nature::computeStat(baseStats[i], statIVs[j - 1] + e, n, level, i);
+                u16 current = Nature::computeStat(baseStats[i], statIVs[j] + e, n, level, i);
+                if (previous < current)
+                {
+                    evs[i] = e * 4 - ev.min[i];
+                    break;
+                }
+            }
+        }
+    }
+    return evs;
+}
+
 std::array<u8, 6> IVChecker::nextLevel(const std::array<u8, 6> &baseStats, const std::array<std::vector<u8>, 6> &ivs, u8 level, u8 nature)
+{
+    // PokeFinderPlus: 0 EVs
+    return nextLevel(baseStats, ivs, level, nature, EVRange());
+}
+
+std::array<u8, 6> IVChecker::nextLevel(const std::array<u8, 6> &baseStats, const std::array<std::vector<u8>, 6> &ivs, u8 level, u8 nature,
+                                       const EVRange &ev)
 {
     std::array<u8, 6> levels;
     levels.fill(level);
@@ -216,16 +299,17 @@ std::array<u8, 6> IVChecker::nextLevel(const std::array<u8, 6> &baseStats, const
                 u16 previous;
                 u16 current;
 
+                u8 e = ev.min[i] / 4; // PokeFinderPlus
                 if (nature != 255)
                 {
-                    previous = Nature::computeStat(baseStats[i], statIVs[j - 1], nature, l, i);
-                    current = Nature::computeStat(baseStats[i], statIVs[j], nature, l, i);
+                    previous = Nature::computeStat(baseStats[i], statIVs[j - 1] + e, nature, l, i);
+                    current = Nature::computeStat(baseStats[i], statIVs[j] + e, nature, l, i);
                 }
                 else
                 {
                     // Hard pass nature as Hardy to not modify the stat
-                    previous = Nature::computeStat(baseStats[i], statIVs[j - 1], 0, l, i);
-                    current = Nature::computeStat(baseStats[i], statIVs[j], 0, l, i);
+                    previous = Nature::computeStat(baseStats[i], statIVs[j - 1] + e, 0, l, i);
+                    current = Nature::computeStat(baseStats[i], statIVs[j] + e, 0, l, i);
                 }
 
                 if (previous < current)

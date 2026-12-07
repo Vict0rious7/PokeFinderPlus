@@ -364,6 +364,8 @@ add_library(PokeFinderCore STATIC
     Util/AdvanceSearcher.hpp
     Util/EncounterSlot.cpp
     Util/EncounterSlot.hpp
+    Util/EVTracker.cpp
+    Util/EVTracker.hpp
     Util/IVChecker.cpp
     Util/IVChecker.hpp
     Util/IVToPIDCalculator.cpp

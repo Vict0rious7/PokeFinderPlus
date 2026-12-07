@@ -15,6 +15,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ *
+ * Modified 2026-12-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
+ * EV tests (EVTracker, IVChecker with EVs).
  */
 
 #ifndef IVCHECKERTEST_HPP
@@ -28,6 +31,17 @@ class IVCheckerTest : public QObject
 private slots:
     void calculateIVRange_data();
     void calculateIVRange();
+
+    // PokeFinderPlus: EVs
+    void calculateIVRangeZeroEVs_data();
+    void calculateIVRangeZeroEVs();
+    void evYield();
+    void defeatEVs();
+    void evCaps();
+    void evRanges();
+    void calculateIVRangeEVs();
+    void invalidEntry();
+    void nextEVs();
 };
 
 #endif // IVCHECKERTEST_HPP

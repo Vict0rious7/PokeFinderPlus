@@ -15,6 +15,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ *
+ * Modified 2026-12-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
+ * EV yield (getEVYield()).
  */
 
 #ifndef PERSONALINFO_HPP
@@ -41,9 +44,11 @@ public:
      * @param formStatIndex Alternate form index
      * @param hatchSpecie Base egg specie
      * @param present Obtainable in-game
+     * @param evYield PokeFinderPlus: EV yield as the games store it (2 bits per stat: HP, Atk, Def, Spe, SpA, SpD)
      */
     constexpr PersonalInfo(const std::array<u8, 6> &stats, const std::array<u8, 2> &types, const std::array<u16, 3> &item, u8 gender,
-                           const std::array<u16, 3> &ability, u8 formCount, u16 formStatIndex, u16 hatchSpecie, bool present) :
+                           const std::array<u16, 3> &ability, u8 formCount, u16 formStatIndex, u16 hatchSpecie, bool present,
+                           u16 evYield = 0) : // PokeFinderPlus
         ability(ability),
         item(item),
         formCount(formCount),
@@ -53,7 +58,8 @@ public:
         fixedGender(gender == 0 || gender == 254 || gender == 255),
         present(present),
         gender(gender),
-        types(types)
+        types(types),
+        evYield(evYield) // PokeFinderPlus
     {
     }
 
@@ -140,6 +146,18 @@ public:
     }
 
     /**
+     * @brief PokeFinderPlus: EV yield of the pokemon when defeated, in stat order (HP, Atk, Def, SpA, SpD, Spe)
+     *
+     * @return Array of EV yields (0 to 3 each)
+     */
+    std::array<u8, 6> getEVYield() const
+    {
+        // Stored order is HP, Atk, Def, Spe, SpA, SpD
+        return { static_cast<u8>(evYield & 3),        static_cast<u8>((evYield >> 2) & 3),  static_cast<u8>((evYield >> 4) & 3),
+                 static_cast<u8>((evYield >> 8) & 3), static_cast<u8>((evYield >> 10) & 3), static_cast<u8>((evYield >> 6) & 3) };
+    }
+
+    /**
      * @brief Determines whether the pokemon is obtainable or not
      *
      * @return true Pokemon is obtainable
@@ -195,6 +213,7 @@ private:
     bool present;
     u8 gender;
     std::array<u8, 2> types;
+    u16 evYield; // PokeFinderPlus
 };
 
 #endif // PERSONALINFO_HPP
