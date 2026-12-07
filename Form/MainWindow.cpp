@@ -22,6 +22,7 @@
  * 2026-11-08: update check compares the whole release tag (versions like 4.4.2-plus.1).
  * 2026-11-25: Gen 2 tab, Celebi (Crystal VC) window.
  * 2026-11-12: Gen 6 IDs (X / Y) window. 2026-11-13: X/Y and OR/AS tabs, button "IDs" like the other generations.
+ * 2026-12-07: Gen 6 Wild and Egg windows.
  */
 
 #include "MainWindow.hpp"
@@ -65,6 +66,7 @@
 #include <Form/Gen6/Profile/ProfileManager6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Static6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Tools/SeedFinder6.hpp> // PokeFinderPlus
+#include <Form/Gen6/Eggs6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Wild6.hpp> // PokeFinderPlus
 #include <Form/Gen8/Eggs8.hpp>
 #include <Form/Gen8/Event8.hpp>
@@ -141,6 +143,7 @@ MainWindow::MainWindow(bool profile, QWidget *parent) : QMainWindow(parent), ui(
     connect(ui->pushButtonStatic6, &QPushButton::clicked, this, &MainWindow::openStatic6); // PokeFinderPlus
     connect(ui->pushButtonSeedFinder6, &QPushButton::clicked, this, &MainWindow::openSeedFinder6); // PokeFinderPlus
     connect(ui->pushButtonWild6, &QPushButton::clicked, this, &MainWindow::openWild6); // PokeFinderPlus
+    connect(ui->pushButtonEgg6, &QPushButton::clicked, this, &MainWindow::openEgg6); // PokeFinderPlus
     connect(ui->pushButtonCelebi2, &QPushButton::clicked, this, &MainWindow::openCelebi2); // PokeFinderPlus
     connect(ui->pushButtonIDs6, &QPushButton::clicked, this, &MainWindow::openIDs6); // PokeFinderPlus
     connect(ui->pushButtonWild8, &QPushButton::clicked, this, &MainWindow::openWild8);
@@ -759,6 +762,18 @@ void MainWindow::openWild6() // PokeFinderPlus
     }
     wild6->show();
     wild6->raise();
+}
+
+void MainWindow::openEgg6() // PokeFinderPlus
+{
+    if (!egg6)
+    {
+        egg6 = new Eggs6();
+        connect(egg6, &Eggs6::profilesChanged, this, &MainWindow::updateProfiles);
+        connect(this, &MainWindow::profilesChanged6, egg6, &Eggs6::updateProfiles);
+    }
+    egg6->show();
+    egg6->raise();
 }
 
 void MainWindow::openProfileManager8() const

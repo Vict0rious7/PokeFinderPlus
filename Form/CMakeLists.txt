@@ -85,6 +85,7 @@ set(PROJECT_UI
     Gen6/Profile/ProfileDisplay6.ui
     Gen6/Profile/ProfileEditor6.ui
     Gen6/Profile/ProfileManager6.ui
+    Gen6/Eggs6.ui
     Gen6/Static6.ui
     Gen6/Wild6.ui
     Gen8/Eggs8.ui
@@ -233,6 +234,8 @@ set(PROJECT_SOURCES
     Gen6/Profile/ProfileEditor6.hpp
     Gen6/Profile/ProfileManager6.cpp
     Gen6/Profile/ProfileManager6.hpp
+    Gen6/Eggs6.cpp
+    Gen6/Eggs6.hpp
     Gen6/Static6.cpp
     Gen6/Static6.hpp
     Gen6/Wild6.cpp

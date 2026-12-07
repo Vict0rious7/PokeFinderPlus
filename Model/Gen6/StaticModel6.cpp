@@ -102,11 +102,17 @@ QVariant StaticModel6::headerData(int section, Qt::Orientation orientation, int 
 void StaticModel6::setShowStats(bool flag)
 {
     showStats = flag;
-    emit dataChanged(index(0, 9), index(rowCount() - 1, 14), { Qt::DisplayRole });
+    if (rowCount() > 0)
+    {
+        emit dataChanged(index(0, 9), index(rowCount() - 1, 14), { Qt::DisplayRole });
+    }
 }
 
 void StaticModel6::setTarget(s64 target)
 {
     this->target = target;
-    emit dataChanged(index(0, 2), index(rowCount() - 1, 2), { Qt::DisplayRole });
+    if (rowCount() > 0)
+    {
+        emit dataChanged(index(0, 2), index(rowCount() - 1, 2), { Qt::DisplayRole });
+    }
 }

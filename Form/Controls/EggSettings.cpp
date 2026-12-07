@@ -15,6 +15,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ *
+ * Modified 2026-12-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
+ * Gen 6 (X / Y) items, abilities and species; Ditto passes a Gen 6 Hidden Ability.
  */
 
 #include "EggSettings.hpp"
@@ -117,7 +120,7 @@ bool EggSettings::isValid(bool hiddenAbility) const
         u8 ability2 = ui->comboBoxParentBAbility->currentIndex();
 
         bool hiddenAbilityCompatible = (parent1 == 0 && parent2 == 1 && ability2 == 2) || (parent1 == 1 && ability1 == 2 && parent2 == 0);
-        if ((game & Game::Gen8) != Game::None)
+        if ((game & (Game::Gen6 | Game::Gen8)) != Game::None) // PokeFinderPlus: Gen 6 too
         {
             hiddenAbilityCompatible |= (parent1 == 3 && ability2 == 2) || (ability1 == 2 && parent2 == 3);
         }
@@ -311,6 +314,27 @@ void EggSettings::setup(Game game)
         ui->comboBoxParentBAbility->addItem("H");
 
         max = 649;
+    }
+    else if ((game & Game::Gen6) != Game::None) // PokeFinderPlus
+    {
+        for (QComboBox *box : { ui->comboBoxParentAItem, ui->comboBoxParentBItem })
+        {
+            box->addItem(tr("Power Weight"), 2);
+            box->addItem(tr("Power Bracer"), 3);
+            box->addItem(tr("Power Belt"), 4);
+            box->addItem(tr("Power Lens"), 5);
+            box->addItem(tr("Power Band"), 6);
+            box->addItem(tr("Power Anklet"), 7);
+            box->addItem(tr("Destiny Knot"), 8);
+        }
+
+        ui->comboBoxParentAAbility->addItem("H");
+        ui->comboBoxParentBAbility->addItem("H");
+
+        ui->labelCompatibility->hide();
+        ui->comboBoxCompatibility->hide();
+
+        max = 721;
     }
     else if ((game & Game::BDSP) != Game::None)
     {
