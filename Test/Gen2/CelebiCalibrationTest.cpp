@@ -8,7 +8,9 @@
 #include <Core/Gen2/CelebiCalibration.hpp>
 #include <QTest>
 #include <Test/Gen2/Gen2TestFiles.hpp>
+#include <algorithm>
 #include <cmath>
+#include <optional>
 
 using namespace Gen2;
 
@@ -239,4 +241,62 @@ void CelebiCalibrationTest::bandRandom()
     }
     qInfo("band_posterior / band_advice: %d/%d random observation sets identical to the prototype", n - bad, n);
     QCOMPARE(bad, 0);
+}
+
+void CelebiCalibrationTest::impossibleCarries()
+{
+    // Exactly two (in-game time, k) have no clock: k 1 at minute :00 (24 hours) and k 2 in hour 00 (60 minutes).
+    int none = 0;
+    for (int h = 0; h < 24; h++)
+    {
+        for (int m = 0; m < 60; m++)
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                bool impossible = (k == 1 && m == 0) || (k == 2 && h == 0);
+                std::optional<CarryRep> exact;
+                try
+                {
+                    exact = carryRep(h, m, k);
+                }
+                catch (const std::runtime_error &)
+                {
+                }
+                QCOMPARE(!exact.has_value(), impossible);
+                none += !exact;
+                auto near = carryRepNear(h, m, k);
+                if (exact)
+                {
+                    // where carryRep works, carryRepNear gives the same clock (today's jobs unchanged)
+                    QVERIFY(near && near->rtc == exact->rtc && near->offset == exact->offset);
+                }
+                else if (k == 1)
+                {
+                    auto m1 = carryRep(h, 1, k);
+                    QVERIFY(near && near->rtc == m1.rtc && near->offset == m1.offset);
+                }
+                else
+                {
+                    QVERIFY(!near);
+                }
+            }
+        }
+    }
+    QCOMPARE(none, 84);
+
+    // calJobs: an attempt at 00:xx has no k 2 jobs (it threw before); at 01:30 all four k, as before
+    Minimal mini;
+    std::vector<Attempt> att(1);
+    att[0].ingame = "00:30";
+    auto j0 = calJobs(CrystalSave(), mini, att, { 1, 2 }, -40, 40, 3);
+    QCOMPARE(j0.size(), std::size_t(2 * 3 * 81));
+    QVERIFY(std::none_of(j0.begin(), j0.end(), [](const CalJob &j) { return j.k == 2; }));
+    att[0].ingame = "01:30";
+    QCOMPARE(calJobs(CrystalSave(), mini, att, { 1, 2 }, -40, 40, 3).size(), std::size_t(2 * 4 * 81));
+    // a lower-median minute of :00 takes k 1 from minute :01 of the same hour
+    att[0].ingame = "02:00";
+    auto j2 = calJobs(CrystalSave(), mini, att, { 1, 2 }, -40, 40, 3);
+    QCOMPARE(j2.size(), std::size_t(2 * 4 * 81));
+    auto it = std::find_if(j2.begin(), j2.end(), [](const CalJob &j) { return j.k == 1; });
+    QVERIFY(it != j2.end() && it->rtc == carryRep(2, 1, 1).rtc);
 }

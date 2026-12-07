@@ -114,8 +114,10 @@ void CelebiPlanTest::timerPhases()
         for (std::size_t i = 0; ok && i < rows.size(); i++)
         {
             const auto &w = t["rows"][i];
-            ok = rows[i].press == w["press"].get<std::string>() && rows[i].vbc == w["vbc"].get<int>() && rows[i].gbFrame == w["gb_frame"].get<int>()
-                && rows[i].beep == w["beep"].get<int>() && rows[i].phase == w["phase"].get<int>();
+            ok = rows[i].press == w["press"].get<std::string>() && rows[i].vbc == w["vbc"].get<int>()
+                && rows[i].gbFrame == w["gb_frame"].get<int>()
+                // the goldens carry the old 12-frame lead: beeps are 12 frames later now, so only the first phase moves (decision 20)
+                && rows[i].beep == w["beep"].get<int>() + 12 && rows[i].phase == w["phase"].get<int>() + (i == 0 ? 12 : 0);
         }
         bad += !ok;
         if (lang == "fr" && t["plan"].get<int>() == 1)
@@ -125,7 +127,7 @@ void CelebiPlanTest::timerPhases()
             {
                 ph.push_back(r.phase);
             }
-            QCOMPARE(ph, (std::vector<int> { 395, 280, 527, 127, 628 }));
+            QCOMPARE(ph, (std::vector<int> { 407, 280, 527, 127, 628 })); // 395 with the old 12-frame lead
         }
     }
     if (skipped)

@@ -18,8 +18,8 @@
  *
  * PokeFinderPlus: new file. The Celebi tool's flow for the Gen 2 window, as the prototype's CLI chains it
  * (celebi_tool.py v0.6: makesave, plan, timer, calibrate, fsearch + pick, switchrule, resave): the shipped save template,
- * the player's game files (a .gbc ROM or a decrypted CIA), calibration with cached grids, the plans for the calibrated class, the switch-rule grids and
- * the hunt advice. Long steps take a progress callback and a cancel flag; finished grids are kept so a step resumes.
+ * the player's game files (a .gbc ROM or a decrypted CIA), calibration with cached grids, the plans for the calibrated class, the
+ * switch-rule grids and the hunt advice. Long steps take a progress callback and a cancel flag; finished grids are kept so a step resumes.
  */
 
 #ifndef CELEBITOOL_HPP
@@ -102,6 +102,18 @@ namespace Gen2
 
     // ------------------------------------------------------------------ calibration
 
+    /// Per attempt: does any calibration grid of its in-game hour (any Kenji class, carry count and timer offset in `cal`, or the
+    /// "clock past day 140" grids in `flag`) give its Celebi within the grids' press errors? nullopt when no grid of that hour is
+    /// there yet (the ROM path before its first calibration). An attempt that fits nothing has mistyped stats or missed presses.
+    std::vector<std::optional<bool>> attemptsFit(const std::vector<Attempt> &attempts, const GridCache &cal, const GridCache &flag = {});
+    /// PokeFinderPlus: per attempt, does a hour-00 two-carry grid (CARRY2, `two`: keys c2_...) give its Celebi? nullopt for an
+    /// attempt at another hour, or when `two` is empty. An attempt that fits no calibration grid but fits one of these had exact
+    /// enough presses and a reset second on the wrong side of the save's seconds carry.
+    std::vector<std::optional<bool>> attemptsTwoCarry(const std::vector<Attempt> &attempts, const GridCache &two);
+    /// PokeFinderPlus: computes the hour-00 two-carry grids (twoCarryJobs, D = accuracy) into `cache` (needs the ROM).
+    bool twoCarryGrids(const RomPtr &rom, const Plan &p, const Visible &v, int accuracy, GridCache &cache, int threads = 0,
+                       const Progress &progress = {}, const Cancel *cancel = nullptr);
+
     struct CalOutcome
     {
         bool complete = false; // false: cancelled before every grid was done
@@ -112,7 +124,14 @@ namespace Gen2
         std::vector<std::set<int>> carries; // per attempt: carry counts explaining it (with the band check)
         int hour = 20, minute = 30; // in-game hour of most attempts, lower-median minute of that hour
     };
+    /// PokeFinderPlus: when the calibration found no minute carry (fit carry set within {0, 1}), the earliest in-game minute of
+    /// each hour with no minute carry either: an attempt at minute m without one bounds the save's minute offset Om <= m - c_s,
+    /// so any minute >= m - c_s + 1 has none (c_s: the attempt's seconds carry; unknown counts as 0). Empty when a carry was found.
+    std::optional<int> noMinuteCarryFrom(const CalOutcome &r, const std::vector<Attempt> &attempts);
     /// Jobs still to compute for these attempts (the cache holds the rest).
+    /// PokeFinderPlus: the Kenji classes calibration ranks: always { 1, 2 }. A final-farm pack's raw Kenji 0 grids (g_0_..., decision
+    /// 41) are loaded but not ranked: raw Kenji 0 = Kenji 1 for calibration and the hunt (decision 73, t55).
+    std::vector<int> calKenjis(const GridCache &cal);
     int calibrationTodo(const Plan &p, const Visible &v, const std::vector<Attempt> &attempts, int accuracy, const GridCache &cache);
     CalOutcome calibrate(const RomPtr &rom, const Plan &p, const Visible &v, const std::vector<Attempt> &attempts, int accuracy,
                          std::optional<int> timerMs, GridCache &cache, int threads = 0, const Progress &progress = {},
@@ -164,6 +183,11 @@ namespace Gen2
 
     /// ms for a timer offset in frames (SPEC 3.4: Δms = X × 1000 / 59.8312).
     int framesToMs(int frames);
+    /// The PokeTimerPlus calibration for the hunt. X (calibration) and moved (hunt "timer moved") are in the core's frames,
+    /// where +1 means the presses landed 1 frame late (shifted(): input k = plan input k - X). PokeTimerPlus adds its
+    /// calibration to the first phase, so late presses need less time: calTimerMs - (X + moved) frames. (Up to RC
+    /// 2026-11-30 the window added them: Victor's hunt of 2026-12-01 went from 1,594 to 1,661 ms instead of 1,527.)
+    int timerFor(int calTimerMs, int X, int moved = 0);
 }
 
 #endif // CELEBITOOL_HPP

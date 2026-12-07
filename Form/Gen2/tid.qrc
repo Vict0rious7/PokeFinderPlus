@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/gen2">
+        <file alias="tid_tables.bin">../../Core/Resources/Gen2/tid_tables.bin</file>
+        <file alias="celebi_phases.json">../../Core/Resources/Gen2/celebi_phases.json</file>
+    </qresource>
+</RCC>

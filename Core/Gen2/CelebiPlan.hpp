@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace Gen2
@@ -26,7 +27,6 @@ namespace Gen2
 
     constexpr std::uint8_t BTN_A = 1, BTN_B = 2;
     constexpr double FPS = 59.8312;
-    constexpr int LEAD = 12; // the beep is this many frames before the press (reaction time)
     constexpr int TIMELINE = 4000; // VBlanks in a timeline
     constexpr int CELEBI = 0xfb; // species index
 
@@ -89,9 +89,12 @@ namespace Gen2
         std::string press;
         int vbc, gbFrame, beep, phase;
     };
-    /// GB frame (0-based, including frames without VBlank) at which each timed press is read, its beep and phase.
+    /// GB frame (0-based, including frames without VBlank) at which each timed press is read, its beep and phase. The beep is on
+    /// the press frame, as in the TID window (no reaction-time lead: that is the player's timer calibration; decision 20).
     std::vector<TimerRow> timer(const RomPtr &rom, const Bytes &sram, const Plan &p, int d6, int dyes, int final,
                                 const Rtc &rtc = { 30, 12, 18, 117, 0 });
+    /// The timer rows from (press, VBlank count, GB frame) triples, as timer() makes them (packs: no ROM needed).
+    std::vector<TimerRow> timerRows(const std::vector<std::tuple<std::string, int, int>> &frames);
 }
 
 #endif // CELEBIPLAN_HPP

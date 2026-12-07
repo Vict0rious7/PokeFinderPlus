@@ -23,6 +23,10 @@ qt_add_executable(PokeFinderTest
     ${ENUM_HPP}
     Gen2/CelebiCalibrationTest.cpp
     Gen2/CelebiCalibrationTest.hpp
+    Gen2/CelebiPackTest.cpp
+    Gen2/CelebiPackTest.hpp
+    Gen2/CelebiFlowTest.cpp
+    Gen2/CelebiFlowTest.hpp
     Gen2/CelebiPlanTest.cpp
     Gen2/CelebiPlanTest.hpp
     Gen2/CelebiSearchTest.cpp
@@ -37,6 +41,8 @@ qt_add_executable(PokeFinderTest
     Gen2/CrystalSaveTest.hpp
     Gen2/Gen2TestFiles.cpp
     Gen2/Gen2TestFiles.hpp
+    Gen2/TidTablesTest.cpp
+    Gen2/TidTablesTest.hpp
     Gen2/VcCoreTest.cpp
     Gen2/VcCoreTest.hpp
     Gen2/VcInputsTest.cpp
@@ -163,4 +169,6 @@ qt_add_executable(PokeFinderTest
 add_test(NAME Test COMMAND PokeFinderTest)
 
 target_include_directories(PokeFinderTest PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_compile_definitions(PokeFinderTest PRIVATE POKEFINDERPLUS_TID_TABLES="${CMAKE_SOURCE_DIR}/Core/Resources/Gen2/tid_tables.bin") # PokeFinderPlus
+
 target_link_libraries(PokeFinderTest PRIVATE PokeFinderCore PokeFinderIncludes Qt6::Core Qt6::Test)

@@ -227,6 +227,8 @@ set(PROJECT_SOURCES
     Gen5/Wild5.hpp
     Gen2/Celebi2.cpp
     Gen2/Celebi2.hpp
+    Gen2/IDs2.cpp
+    Gen2/IDs2.hpp
     Gen6/IDs6.cpp
     Gen6/IDs6.hpp
     Gen6/Profile/ProfileDisplay6.cpp
@@ -284,11 +286,14 @@ set(PROJECT_SOURCES
 )
 
 qt_add_resources(PROJECT_RESOURCES ${PROJECT_QRC})
+# PokeFinderPlus: Gen 2 TID tables (8 MB, random data): big resource, compiled straight to an object file
+qt_add_big_resources(TID_RESOURCES Gen2/tid.qrc OPTIONS -no-compress)
 
 add_library(PokeFinderForm STATIC
     ${PROJECT_UI}
     ${PROJECT_SOURCES}
     ${PROJECT_RESOURCES}
+    ${TID_RESOURCES}
 )
 
 qt_add_translations(PokeFinderForm

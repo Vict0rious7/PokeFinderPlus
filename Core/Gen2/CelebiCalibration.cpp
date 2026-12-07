@@ -88,33 +88,72 @@ namespace Gen2
         return dvCands(dvStats(dv));
     }
 
+    namespace
+    {
+        std::optional<CarryRep> findRepOf(int ih, int im, const int *want, int isec) // PokeFinderPlus: any pattern
+        {
+            int Os = want[0] ? 40 : 0;
+            std::vector<int> hs { want[2] ? 22 : 0 }, ms { want[1] ? 30 : 0 };
+            for (int i = 0; i < 24; i++)
+            {
+                hs.push_back(i);
+            }
+            for (int i = 0; i < 60; i++)
+            {
+                ms.push_back(i);
+            }
+            for (int Oh : hs)
+            {
+                for (int Om : ms)
+                {
+                    int t = ((ih * 3600 + im * 60 + isec - (Oh * 3600 + Om * 60 + Os)) % 86400 + 86400) % 86400;
+                    int cs = t % 60, cm = (t / 60) % 60, ch = t / 3600;
+                    int c_s = cs + Os >= 60, c_m = cm + Om + c_s >= 60, c_h = ch + Oh + c_m >= 24;
+                    if (c_s == want[0] && c_m == want[1] && c_h == want[2])
+                    {
+                        return CarryRep { { cs, cm, ch, 117, 0 }, { Oh, Om, Os } };
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+
+        std::optional<CarryRep> findRep(int ih, int im, int k, int isec)
+        {
+            return findRepOf(ih, im, CARRY[k], isec);
+        }
+    }
+
+    std::optional<CarryRep> carryRepPattern(int ih, int im, const int (&pattern)[3], int isec)
+    {
+        return findRepOf(ih, im, pattern, isec);
+    }
+
     CarryRep carryRep(int ih, int im, int k, int isec)
     {
-        const int *want = CARRY[k];
-        int Os = want[0] ? 40 : 0;
-        std::vector<int> hs { want[2] ? 22 : 0 }, ms { want[1] ? 30 : 0 };
-        for (int i = 0; i < 24; i++)
+        if (auto r = findRep(ih, im, k, isec))
         {
-            hs.push_back(i);
+            return *r;
         }
-        for (int i = 0; i < 60; i++)
+        throw std::runtime_error("no representative clock for this in-game time and carry count");
+    }
+
+    std::optional<CarryRep> carryRepNear(int ih, int im, int k, int isec)
+    {
+        for (int d = 0; d < 60; d++)
         {
-            ms.push_back(i);
-        }
-        for (int Oh : hs)
-        {
-            for (int Om : ms)
+            for (int m : { im - d, im + d })
             {
-                int t = ((ih * 3600 + im * 60 + isec - (Oh * 3600 + Om * 60 + Os)) % 86400 + 86400) % 86400;
-                int cs = t % 60, cm = (t / 60) % 60, ch = t / 3600;
-                int c_s = cs + Os >= 60, c_m = cm + Om + c_s >= 60, c_h = ch + Oh + c_m >= 24;
-                if (c_s == want[0] && c_m == want[1] && c_h == want[2])
+                if (m >= 0 && m < 60)
                 {
-                    return { { cs, cm, ch, 117, 0 }, { Oh, Om, Os } };
+                    if (auto r = findRep(ih, m, k, isec))
+                    {
+                        return r;
+                    }
                 }
             }
         }
-        throw std::runtime_error("no representative clock for this in-game time and carry count");
+        return std::nullopt;
     }
 
     std::vector<CalJob> calJobs(const CrystalSave &tpl, const Minimal &mini, const std::vector<Attempt> &attempts,
@@ -139,7 +178,12 @@ namespace Gen2
             {
                 for (auto [h, m] : hours)
                 {
-                    CarryRep cr = carryRep(h, m, k);
+                    auto rep = carryRepNear(h, m, k);
+                    if (!rep)
+                    {
+                        continue; // k 2 at hour 00 can't occur: no grid, no job
+                    }
+                    const CarryRep &cr = *rep;
                     Minimal mm = mini;
                     mm.start = { mini.start[0], cr.offset[0], cr.offset[1], cr.offset[2] };
                     mm.kenji = ke;
@@ -152,6 +196,34 @@ namespace Gen2
                         std::snprintf(key, sizeof key, "g_%d_%d_%02d_%+03d", ke, k, h, X);
                         jobs.push_back({ key, ke, k, h, X, D, cr.rtc, sram });
                     }
+                }
+            }
+        }
+        return jobs;
+    }
+
+    std::vector<CalJob> twoCarryJobs(const CrystalSave &tpl, const Minimal &mini, const std::vector<int> &kenjis, int xlo, int xhi, int D)
+    {
+        std::vector<CalJob> jobs;
+        for (int ke : kenjis)
+        {
+            for (int p = 0; p < 2; p++)
+            {
+                auto cr = carryRepPattern(0, 13, CARRY2[p]);
+                if (!cr)
+                {
+                    continue;
+                }
+                Minimal mm = mini;
+                mm.start = { mini.start[0], cr->offset[0], cr->offset[1], cr->offset[2] };
+                mm.kenji = ke;
+                mm.setKenji = true;
+                Bytes sram = applyMinimal(tpl, mm).bytes();
+                for (int X = xlo; X <= xhi; X++)
+                {
+                    char key[32];
+                    std::snprintf(key, sizeof key, "c2_%d_%d_00_%+03d", ke, p, X);
+                    jobs.push_back({ key, ke, p, 0, X, D, cr->rtc, sram });
                 }
             }
         }
@@ -318,7 +390,8 @@ namespace Gen2
                         int nx = e[0][0];
                         for (const auto &x : e)
                         {
-                            if (std::abs(x[0] - bestX) < std::abs(nx - bestX) || (std::abs(x[0] - bestX) == std::abs(nx - bestX) && x[0] < nx))
+                            if (std::abs(x[0] - bestX) < std::abs(nx - bestX)
+                                || (std::abs(x[0] - bestX) == std::abs(nx - bestX) && x[0] < nx))
                             {
                                 nx = x[0];
                             }
@@ -434,9 +507,9 @@ namespace Gen2
                 for (auto c : dvCands(a.stats))
                 {
                     auto it = inv.find({ kenji, k, h, c });
-                    if (it != inv.end()
-                        && std::any_of(it->second.begin(), it->second.end(),
-                                       [&](const Leaf &x) { return std::abs(x[0] - X) <= 2 && maxAbsErr(x) <= D; }))
+                    if (it != inv.end() && std::any_of(it->second.begin(), it->second.end(), [&](const Leaf &x) {
+                            return std::abs(x[0] - X) <= 2 && maxAbsErr(x) <= D;
+                        }))
                     {
                         ks.insert(k);
                     }

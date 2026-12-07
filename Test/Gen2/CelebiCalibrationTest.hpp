@@ -21,6 +21,7 @@ private slots:
     void calibrations();
     void gateNumbers();
     void bandRandom();
+    void impossibleCarries();
 };
 
 #endif // CELEBICALIBRATIONTEST_HPP

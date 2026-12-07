@@ -69,6 +69,12 @@ add_library(PokeFinderCore STATIC
     Enum/Shiny.hpp
     Gen2/CelebiCalibration.cpp
     Gen2/CelebiCalibration.hpp
+    Gen2/CelebiCarryCheck.cpp
+    Gen2/CelebiFlow.cpp
+    Gen2/CelebiCarryCheck.hpp
+    Gen2/CelebiFlow.hpp
+    Gen2/CelebiPack.cpp
+    Gen2/CelebiPack.hpp
     Gen2/CelebiPlan.cpp
     Gen2/CelebiPlan.hpp
     Gen2/CelebiSearch.cpp
@@ -81,6 +87,8 @@ add_library(PokeFinderCore STATIC
     Gen2/CelebiTool.hpp
     Gen2/CrystalSave.cpp
     Gen2/CrystalSave.hpp
+    Gen2/TidTables.cpp
+    Gen2/TidTables.hpp
     Gen2/VcCore.cpp
     Gen2/VcCore.hpp
     Gen2/VcInputs.cpp

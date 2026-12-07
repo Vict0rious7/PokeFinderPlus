@@ -64,4 +64,17 @@ endif()
 
 target_link_libraries(PokeFinder PRIVATE PokeFinderCore PokeFinderForm Qt6::Core Qt6::Widgets Threads::Threads)
 
+# PokeFinderPlus: the Gen 2 Celebi tables (a folder with one <lang>/manifest.json pack per language, ~48 MB each; not in the
+# repo) copied next to the app: Contents/Resources/celebi on macOS, celebi/ beside the executable elsewhere
+set(POKEFINDERPLUS_CELEBI_TABLES "" CACHE PATH "Folder of the Gen 2 Celebi tables to ship with the app (empty: none)")
+if (POKEFINDERPLUS_CELEBI_TABLES)
+    if (APPLE)
+        set(CELEBI_DEST "$<TARGET_BUNDLE_CONTENT_DIR:PokeFinder>/Resources/celebi")
+    else()
+        set(CELEBI_DEST "$<TARGET_FILE_DIR:PokeFinder>/celebi")
+    endif()
+    add_custom_command(TARGET PokeFinder POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${POKEFINDERPLUS_CELEBI_TABLES}" "${CELEBI_DEST}")
+endif()
+
 qt_finalize_target(PokeFinder)
