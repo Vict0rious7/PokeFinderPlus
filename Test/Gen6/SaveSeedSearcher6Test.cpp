@@ -77,18 +77,18 @@ void SaveSeedSearcher6Test::conversions()
     SaveSeedConstants6 constants;
 
     // Session k+1 booted at 2026-12-01 02:53:20 on the 3DS clock: 849,408,800 s after 2000-01-01
-    QCOMPARE(SaveSeed6::timeFromClock(constants, 849408800ull * 1000), TIME);
-    QCOMPARE(SaveSeed6::timeFromTiny(constants, TIME - 17726), TIME);
+    QCOMPARE(SaveSeedMath6::timeFromClock(constants, 849408800ull * 1000), TIME);
+    QCOMPARE(SaveSeedMath6::timeFromTiny(constants, TIME - 17726), TIME);
 
     // Title press at frame 1001, encounter at frame 2281: EC output #1230 = advance 1168 + 62
-    QCOMPARE(SaveSeed6::encounterAdvance(constants, 2281 - 1001), 1230 - static_cast<s64>(SaveSeed6::EC_OFFSET));
+    QCOMPARE(SaveSeedMath6::encounterAdvance(constants, 2281 - 1001), 1230 - static_cast<s64>(SaveSeedMath6::EC_OFFSET));
 
     // 1 frame a second at 59.8261 Hz
-    QCOMPARE(SaveSeed6::frames(constants, 1000), 60u);
-    QCOMPARE(SaveSeed6::frames(constants, 60000), 3590u);
+    QCOMPARE(SaveSeedMath6::frames(constants, 1000), 60u);
+    QCOMPARE(SaveSeedMath6::frames(constants, 60000), 3590u);
 
     // Timed save: 1 output per frame except the 44 without a draw, + 792 + the save draw
-    auto [low, high] = SaveSeed6::timedSaveOutput(constants, 1000, 500);
+    auto [low, high] = SaveSeedMath6::timedSaveOutput(constants, 1000, 500);
     QCOMPARE(low, 1000 + 500 + 1 - 44 + 793 + 23);
     QCOMPARE(high, low + 1);
 }
@@ -121,7 +121,7 @@ void SaveSeedSearcher6Test::search()
     QVERIFY(truth != results.end());
     QCOMPARE(truth->n, 8196u);
     QCOMPARE(truth->t, TIME);
-    QCOMPARE(truth->advance1, 1230u - SaveSeed6::EC_OFFSET);
+    QCOMPARE(truth->advance1, 1230u - SaveSeedMath6::EC_OFFSET);
 
     if (matches == 4)
     {
@@ -132,7 +132,7 @@ void SaveSeedSearcher6Test::search()
         {
             QCOMPARE(results[i].n, expected[i][0]);
             QCOMPARE(results[i].t, expected[i][1]);
-            QCOMPARE(results[i].advance1 + SaveSeed6::EC_OFFSET, expected[i][2]);
+            QCOMPARE(results[i].advance1 + SaveSeedMath6::EC_OFFSET, expected[i][2]);
         }
     }
 
@@ -153,7 +153,7 @@ void SaveSeedSearcher6Test::secondPokemon()
     QCOMPARE(results.size(), 1u);
     QCOMPARE(results[0].seed, SEED);
     QCOMPARE(results[0].n, 8196u);
-    QCOMPARE(results[0].advance2 + SaveSeed6::EC_OFFSET, 3345u);
+    QCOMPARE(results[0].advance2 + SaveSeedMath6::EC_OFFSET, 3345u);
 }
 
 void SaveSeedSearcher6Test::invalid()

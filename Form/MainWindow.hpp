@@ -49,6 +49,7 @@ class Raids;
 class Static6; // PokeFinderPlus
 class Wild6; // PokeFinderPlus
 class Eggs6; // PokeFinderPlus
+class SaveSeed6; // PokeFinderPlus
 class Static8;
 class Wild8;
 class Underground;
@@ -139,6 +140,7 @@ private:
     Static6 *static6 = nullptr; // PokeFinderPlus
     Wild6 *wild6 = nullptr; // PokeFinderPlus
     Eggs6 *egg6 = nullptr; // PokeFinderPlus
+    SaveSeed6 *saveSeed6 = nullptr; // PokeFinderPlus
     Static8 *static8 = nullptr;
     Underground *underground = nullptr;
     Wild8 *wild8 = nullptr;
@@ -392,6 +394,11 @@ private slots:
      * @brief Opens the Gen 6 egg window (PokeFinderPlus)
      */
     void openEgg6();
+
+    /**
+     * @brief Opens the Gen 6 seed after a save window (PokeFinderPlus)
+     */
+    void openSaveSeed6();
 
     /**
      * @brief Opens the Gen 8 Underground window

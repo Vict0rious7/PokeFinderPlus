@@ -51,7 +51,7 @@ struct SaveSeedConstants6
 /**
  * @brief Converts what the player measures into the search windows
  */
-namespace SaveSeed6
+namespace SaveSeedMath6
 {
     /// MT outputs from an advance (Wild6 window, delay 0) to the Pokemon's EC, 1-based: 1 main-loop draw + 60 builds + 1
     constexpr u32 EC_OFFSET = 62;

@@ -23,7 +23,7 @@
 #include <Core/RNG/MT.hpp>
 #include <cmath>
 
-namespace SaveSeed6
+namespace SaveSeedMath6
 {
     u32 frames(const SaveSeedConstants6 &constants, u64 ms)
     {
@@ -112,7 +112,7 @@ namespace
     class Outputs
     {
     public:
-        Outputs(u32 seed, u32 advance, size_t reserve) : mt(seed, advance + SaveSeed6::EC_OFFSET - 1)
+        Outputs(u32 seed, u32 advance, size_t reserve) : mt(seed, advance + SaveSeedMath6::EC_OFFSET - 1)
         {
             buffer.reserve(reserve);
         }

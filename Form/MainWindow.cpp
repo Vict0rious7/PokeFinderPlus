@@ -22,7 +22,7 @@
  * 2026-11-08: update check compares the whole release tag (versions like 4.4.2-plus.1).
  * 2026-11-25: Gen 2 tab, Celebi (Crystal VC) window.
  * 2026-11-12: Gen 6 IDs (X / Y) window. 2026-11-13: X/Y and OR/AS tabs, button "IDs" like the other generations.
- * 2026-12-07: Gen 6 Wild and Egg windows.
+ * 2026-12-07: Gen 6 Wild, Egg and Seed Finder (Save) windows.
  */
 
 #include "MainWindow.hpp"
@@ -67,6 +67,7 @@
 #include <Form/Gen6/Static6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Tools/SeedFinder6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Eggs6.hpp> // PokeFinderPlus
+#include <Form/Gen6/SaveSeed6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Wild6.hpp> // PokeFinderPlus
 #include <Form/Gen8/Eggs8.hpp>
 #include <Form/Gen8/Event8.hpp>
@@ -144,6 +145,7 @@ MainWindow::MainWindow(bool profile, QWidget *parent) : QMainWindow(parent), ui(
     connect(ui->pushButtonSeedFinder6, &QPushButton::clicked, this, &MainWindow::openSeedFinder6); // PokeFinderPlus
     connect(ui->pushButtonWild6, &QPushButton::clicked, this, &MainWindow::openWild6); // PokeFinderPlus
     connect(ui->pushButtonEgg6, &QPushButton::clicked, this, &MainWindow::openEgg6); // PokeFinderPlus
+    connect(ui->pushButtonSaveSeed6, &QPushButton::clicked, this, &MainWindow::openSaveSeed6); // PokeFinderPlus
     connect(ui->pushButtonCelebi2, &QPushButton::clicked, this, &MainWindow::openCelebi2); // PokeFinderPlus
     connect(ui->pushButtonIDs6, &QPushButton::clicked, this, &MainWindow::openIDs6); // PokeFinderPlus
     connect(ui->pushButtonWild8, &QPushButton::clicked, this, &MainWindow::openWild8);
@@ -774,6 +776,18 @@ void MainWindow::openEgg6() // PokeFinderPlus
     }
     egg6->show();
     egg6->raise();
+}
+
+void MainWindow::openSaveSeed6() // PokeFinderPlus
+{
+    if (!saveSeed6)
+    {
+        saveSeed6 = new SaveSeed6();
+        connect(saveSeed6, &SaveSeed6::profilesChanged, this, &MainWindow::updateProfiles);
+        connect(this, &MainWindow::profilesChanged6, saveSeed6, &SaveSeed6::updateProfiles);
+    }
+    saveSeed6->show();
+    saveSeed6->raise();
 }
 
 void MainWindow::openProfileManager8() const

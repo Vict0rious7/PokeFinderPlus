@@ -67,6 +67,8 @@ add_library(PokeFinderModel STATIC
     Gen6/IDModel6.hpp
     Gen6/ProfileModel6.cpp
     Gen6/ProfileModel6.hpp
+    Gen6/SaveSeedModel6.cpp
+    Gen6/SaveSeedModel6.hpp
     Gen6/SeedModel6.cpp
     Gen6/SeedModel6.hpp
     Gen6/StaticModel6.cpp
