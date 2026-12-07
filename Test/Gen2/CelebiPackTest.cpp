@@ -204,9 +204,16 @@ void CelebiPackTest::realPack()
             }
             QVERIFY2(p.has_value(), (lang + ": " + err).c_str());
             QCOMPARE(p->lang, lang);
-            QCOMPARE(p->setups.size(), std::size_t(8));
-            QCOMPARE(p->cal.size(), std::size_t(2 * (4 * 3 + 3) * 81)); // Kenji x (k 0-3 at hours 01-03 + k 0/1/3 at 00) x X
-            QCOMPARE(p->flag.size(), std::size_t(2 * (3 * 3 + 2) * 81)); // k 1-3 at hours 01-03, k 1/3 at 00
+            // PokeFinderPlus: final-farm packs (decision 41) also hold raw Kenji 0 grids and setups: 3 Kenji classes, not 2
+            const std::size_t nk = manifest["pipeline"]["calibration"].value("kenji", json::array({ 1, 2 })).size();
+            std::size_t at0230 = 0;
+            for (const auto &s : p->setups)
+            {
+                at0230 += s.clock == "02:30";
+            }
+            QCOMPARE(at0230, 4 * nk);
+            QCOMPARE(p->cal.size(), nk * (4 * 3 + 3) * 81); // Kenji x (k 0-3 at hours 01-03 + k 0/1/3 at 00) x X
+            QCOMPARE(p->flag.size(), nk * (3 * 3 + 2) * 81); // k 1-3 at hours 01-03, k 1/3 at 00
             for (const auto &s : p->setups)
             {
                 if (s.status == "ok")
@@ -304,8 +311,13 @@ void CelebiPackTest::phasesTable()
                         }
                         QVERIFY2(r == rows, "phases differ between in-game hours"); // one entry per plan for the night block
                     }
-                    t["ke" + std::to_string(s.kenji) + "_k" + std::to_string(s.k)][std::to_string(i + 1)]
-                        = { { "d6", h.d6 }, { "dyes", h.dyes }, { "final", h.final }, { "rows", rows } };
+                    std::string key
+                        = "ke" + std::to_string(s.kenji) + "_k" + std::to_string(s.k); // PokeFinderPlus: + the setup clock when not 02:30
+                    if (s.clock != "02:30")
+                    {
+                        key += "_t" + s.clock.substr(0, 2) + s.clock.substr(3, 2);
+                    }
+                    t[key][std::to_string(i + 1)] = { { "d6", h.d6 }, { "dyes", h.dyes }, { "final", h.final }, { "rows", rows } };
                     checked++;
                 }
             }
@@ -528,7 +540,9 @@ void CelebiPackTest::twoCarryAttempts()
     v.raikou = v.entei = true;
     auto [p, err] = loadPack(dir, v);
     QVERIFY2(p, err.c_str());
-    QCOMPARE(p->twoCarry.size(), std::size_t(2 * 2 * 81));
+    // PokeFinderPlus: 2 patterns x the pack's Kenji classes (final farm: 0 / 1 / 2) x 81 X
+    std::size_t nk = p->manifest["pipeline"]["calibration"].value("kenji", json::array({ 1, 2 })).size();
+    QCOMPARE(p->twoCarry.size(), std::size_t(2 * nk * 81));
     const std::vector<std::pair<const char *, std::array<int, 6>>> r1
         = { { "00:03", { 103, 66, 70, 71, 71, 71 } }, { "00:06", { 106, 65, 73, 73, 73, 70 } }, { "00:08", { 109, 65, 74, 74, 74, 70 } },
             { "00:10", { 106, 65, 73, 73, 73, 70 } }, { "00:13", { 101, 72, 67, 69, 69, 68 } }, { "00:16", { 100, 66, 65, 65, 65, 71 } },
@@ -643,9 +657,9 @@ void CelebiPackTest::farmPack()
 
     auto [p, err] = loadPack(dir.string(), standard(), "abc");
     QVERIFY2(p.has_value(), err.c_str());
-    QCOMPARE(calKenjis(p->cal), std::vector<int>({ 0, 1, 2 }));
+    QCOMPARE(calKenjis(p->cal), std::vector<int>({ 1, 2 })); // decision 73: the Kenji 0 grids are not ranked
     QCOMPARE(p->setup(1, 0)->plans[0].final, 2309); // the 02:30 setup, not the 00:30 one
-    QCOMPARE(p->setup(0, 0)->plans[0].final, 2310); // raw Kenji 0: its own class
+    QCOMPARE(p->setup(0, 0)->plans[0].final, 2310); // the pack still reads a raw Kenji 0 setup (no hunt path asks for it)
     QCOMPARE(p->setupAt(1, 0, "00:30")->plans[0].final, 2311);
     QVERIFY(p->setupAt(0, 0, "00:30") == nullptr);
     QCOMPARE(p->twoCarry.size(), std::size_t(6));

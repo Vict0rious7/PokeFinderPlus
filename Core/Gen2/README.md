@@ -2,7 +2,8 @@
 
 The engine behind PokeFinderPlus's Gen 2 tool: it plans the presses that give a shiny Celebi at the Ilex Forest shrine
 in the 3DS Virtual Console release of Pokémon Crystal (FR, DE, IT, ES, EN). It also infers the hidden values from the
-player's attempts and says when to switch plans, move the timer, re-save or recalibrate. The window is `Form/Gen2/Celebi2`.
+player's attempts and says when to switch plans, move the timer, re-save or recalibrate. The window is `Form/Gen2/Celebi2`: it
+runs `CelebiFlow` on the tables shipped with the app (`POKEFINDERPLUS_CELEBI_TABLES` at configure time copies them into the bundle).
 
 ## What is here
 
@@ -15,6 +16,7 @@ player's attempts and says when to switch plans, move the timer, re-save or reca
 | `CelebiCalibration` | Calibration from attempts (timer offset X, Kenji class, clock carries; accept rule) and the reset band (rule A / B). |
 | `CelebiSwitchRule` | Hunt advice: joint posterior over timer residual × play-time frame counter F (info-box press in the model). |
 | `CelebiSession` | Session state (the prototype's JSON) and the re-save step. |
+| `CelebiFlow` | The release hunt logic the Gen 2 window runs on the shipped tables (decisions 34–73 of the research): one night from the first calibration attempt to the shiny. Bayesian calibration with the guarded early stop, a session posterior over the save's clock offset (setup and reset second per attempt), the switch rule per setup, recalibration after 3 misfits of 4. Port of the research simulator's tool, gated player for player against it (`runs/t56`). |
 | `CelebiTool` | The flow the Gen 2 window runs, as the prototype's CLI chains it: the shipped save template, game-file loading, calibration with cached grids (resumable, cancellable), the plans for the calibrated class, the switch-rule grids and the hunt advice, session JSON helpers, grid files. |
 | `TidTables` | Trainer IDs (TID): the shipped tables `Core/Resources/Gen2/tid_tables.bin` (TID by first-press setting × NEW GAME poll, 6 languages incl. JP), plan search ranked by precision class, frame finder (what gave an obtained TID). Window: `Form/Gen2/IDs2` (button "IDs" in the Gen 2 tab: Searcher, Frame Finder). See "Trainer IDs" below. |
 | `VcInputs` | The player's files: a .gbc ROM alone (recommended), recognised by its SHA-1 (`KNOWN_ROMS`: FR, DE, IT, ES, EN Rev 0, EN Rev A), or a decrypted CIA (the ROM from its romfs `rom/<code>` + the emulator check). An encrypted CIA is refused. No patch file is read: the VC patch never changes the encounter (test 4; Victor 2026-11-25). |

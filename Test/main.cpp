@@ -23,6 +23,7 @@
 #include <QDebug>
 #include <QTest>
 #include <Test/Gen2/CelebiCalibrationTest.hpp> // PokeFinderPlus
+#include <Test/Gen2/CelebiFlowTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/CelebiPackTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/CelebiPlanTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/CelebiSearchTest.hpp> // PokeFinderPlus
@@ -35,10 +36,10 @@
 #include <Test/Gen2/VcCoreTest.hpp> // PokeFinderPlus
 #include <Test/Gen2/VcInputsTest.hpp> // PokeFinderPlus
 #include <Test/Gen3/EggGenerator3Test.hpp>
+#include <Test/Gen3/FRLGInitialSeedTest.hpp> // PokeFinderPlus
 #include <Test/Gen3/GameCubeGeneratorTest.hpp>
 #include <Test/Gen3/GameCubeSearcherTest.hpp>
 #include <Test/Gen3/IDGenerator3Test.hpp>
-#include <Test/Gen3/FRLGInitialSeedTest.hpp> // PokeFinderPlus
 #include <Test/Gen3/JirachiPatternTest.hpp>
 #include <Test/Gen3/PIDToIVCalculatorTest.hpp>
 #include <Test/Gen3/PokeSpotGeneratorTest.hpp>
@@ -65,9 +66,9 @@
 #include <Test/Gen5/ProfileSearcher5Test.hpp>
 #include <Test/Gen5/StaticGenerator5Test.hpp>
 #include <Test/Gen5/WildGenerator5Test.hpp>
+#include <Test/Gen6/OrasTidTest.hpp> // PokeFinderPlus
 #include <Test/Gen6/SeedSearcher6Test.hpp> // PokeFinderPlus
 #include <Test/Gen6/StaticGenerator6Test.hpp> // PokeFinderPlus
-#include <Test/Gen6/OrasTidTest.hpp> // PokeFinderPlus
 #include <Test/Gen6/XYTidTest.hpp> // PokeFinderPlus
 #include <Test/Gen8/EggGenerator8Test.hpp>
 #include <Test/Gen8/EventGenerator8Test.hpp>
@@ -126,6 +127,7 @@ int main()
     status += runTest<VcInputsTest>(fails);
     status += runTest<CelebiToolTest>(fails);
     status += runTest<CelebiPackTest>(fails);
+    status += runTest<CelebiFlowTest>(fails); // PokeFinderPlus
     status += runTest<TidTablesTest>(fails);
 
     // Gen 3

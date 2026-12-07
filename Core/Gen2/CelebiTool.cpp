@@ -231,15 +231,12 @@ namespace Gen2
         }
     }
 
-    std::vector<int> calKenjis(const GridCache &cal)
+    std::vector<int> calKenjis(const GridCache &)
     {
-        for (const auto &[key, g] : cal)
-        {
-            if (key.starts_with("g_0_"))
-            {
-                return { 0, 1, 2 };
-            }
-        }
+        // Decision 73 (t55, 2026-12-07): raw Kenji 0 is calibrated and hunted as Kenji 1, even with a pack's g_0_ grids. The two
+        // saves differ only by 4 CPU cycles in the daily reset's Kenji step (~80 % of the grids byte-equal, the rest on a few
+        // leaves), so a third class ties Kenji 1 and no calibration is ever accepted (FR sim: 98.8 % -> 47.9 %); as Kenji 1
+        // the raw Kenji 0 saves lose nothing (all-raw-Kenji-0 players 98.8 %, the true Kenji 0 setup 98.9 %).
         return { 1, 2 };
     }
 
@@ -352,7 +349,7 @@ namespace Gen2
                          std::optional<int> timerMs, GridCache &cache, int threads, const Progress &progress, const Cancel *cancel)
     {
         CalOutcome out;
-        const std::vector<int> kenjis = calKenjis(cache); // PokeFinderPlus: { 0, 1, 2 } once the cache holds a pack's Kenji 0 grids
+        const std::vector<int> kenjis = calKenjis(cache); // PokeFinderPlus: { 1, 2 }; a pack's Kenji 0 grids are not used (decision 73)
         auto jobs = jobsFor(v, attempts, accuracy, cache);
         std::vector<Grid> grids(jobs.size());
         bool ok = fill(
