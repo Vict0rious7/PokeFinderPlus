@@ -1,4 +1,5 @@
 # Modified 2026-11-07 by Vict0rious7 for PokeFinderPlus (unofficial fork): Gen 6 personal table (ORAS).
+# Modified 2026-12-07: EV yield (offset 0xA in every table).
 import glob
 import os
 import struct
@@ -52,6 +53,7 @@ def embed_personal(parent_dir: str, output_dir: str):
                 spd = data[i+0x5]
                 type1 = get_type(data[i+0x6], index)
                 type2 = get_type(data[i+0x7], index)
+                ev_yield, = read.unpack(data[i+0xa:i+0xc])  # PokeFinderPlus: same offset in Gen 3 to 8
 
                 if index == 3:
                     item1 = 0
@@ -126,7 +128,7 @@ def embed_personal(parent_dir: str, output_dir: str):
                 types = f"std::array<u8, 2> {{ {type1}, {type2} }}"
                 items = f"std::array<u16, 3> {{ {item1}, {item2}, {item3} }}"
                 ability = f"std::array<u16, 3> {{ {ability1}, {ability2}, {abilityH} }}"
-                personal = f"PersonalInfo({stats}, {types}, {items}, {gender}, {ability}, {form_count}, {form_stat_index}, {hatch_species}, {present})"
+                personal = f"PersonalInfo({stats}, {types}, {items}, {gender}, {ability}, {form_count}, {form_stat_index}, {hatch_species}, {present}, {ev_yield})"  # PokeFinderPlus: EV yield
 
                 string += personal
                 if i != size - offset:
