@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- PokeFinderPlus: -p:GoldenTfm=net10.0 with a newer SDK only -->
+    <GoldenTfm Condition="'$(GoldenTfm)' == ''">net8.0</GoldenTfm>
+    <TargetFramework>$(GoldenTfm)</TargetFramework>
     <Nullable>disable</Nullable>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>12</LangVersion>
     <!-- Path to 3DSRNGTool 1.0.6 source (github.com/wwwwwwzx/3DSRNGTool, tag 1.0.6): dotnet run -p:RngTool=/path/3DSRNGTool/3DSRNGTool -->
     <RngTool Condition="'$(RngTool)' == ''">../../../../3DSRNGTool/3DSRNGTool</RngTool>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -19,8 +21,11 @@
     <Compile Include="$(RngTool)/Util/FuncUtil.cs" />
     <Compile Include="$(RngTool)/Controls/StringItem.cs" />
     <Compile Include="$(RngTool)/Controls/ComboItem.cs" />
+    <!-- PokeFinderPlus: 1.0.6's DexNav.cs does not compile outside its own project, and nothing here uses it -->
+    <Compile Remove="$(RngTool)/Gen6/DexNav.cs" />
     <Compile Include="Shim.cs" />
     <Compile Include="Main.cs" />
+    <Compile Include="WildEgg.cs" />
     <None Include="$(RngTool)/Resources/bytes/*" LinkBase="res" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

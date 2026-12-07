@@ -185,13 +185,20 @@
          </widget>
         </item>
         <item row="1" column="0">
+         <widget class="QPushButton" name="pushButtonWild6">
+          <property name="text">
+           <string>Wild</string>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="0">
          <widget class="QPushButton" name="pushButtonSeedFinder6">
           <property name="text">
            <string>Seed Finder (IVs)</string>
           </property>
          </widget>
         </item>
-        <item row="2" column="0">
+        <item row="3" column="0">
          <widget class="QPushButton" name="pushButtonIDs6">
           <property name="text">
            <string>IDs</string>

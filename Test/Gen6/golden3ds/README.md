@@ -15,3 +15,19 @@ dotnet run -p:RngTool=/tmp/3DSRNGTool/3DSRNGTool -- ../static6_3dsrngtool.json
   which `Core/Gen6/Encounters6.cpp` was generated from.
 - Cases: every X, Y, OR, AS static template (Pokémon Link / Transporter excluded), 2 seeds, 3 settings
   (sync nature, shiny charm, TSV/TRV, delay considered, TinyMT sync assumed), advances 0–29 and 2000–2004.
+
+## Wild and eggs (PokeFinderPlus)
+
+```sh
+dotnet run -p:RngTool=/tmp/3DSRNGTool/3DSRNGTool -- wild6 ../wild6_3dsrngtool.json
+dotnet run -p:RngTool=/tmp/3DSRNGTool/3DSRNGTool -- egg6 ../egg6_3dsrngtool.json
+```
+
+- `WildEgg.cs` runs `Wild6` and `Egg6` through `RNGPool.Generate6`, the "Normal" Gen 6 search (no TinyMT timeline),
+  with the settings 3DSRNGTool's `getWildSetting` / `getEggRNG` give them.
+- Wild: 16 species (every gender-ratio kind, a baby), Normal / Rock Smash / Friend Safari (with and without the hidden
+  ability) / fishing chains 0, 5 and 25, 3 settings, 2 seeds, advances 0–29 and 2000–2004. It also writes
+  `wild6_3dsrngtool.undiscovered.txt`, the Undiscovered egg-group species (3 perfect IVs in the wild).
+- Eggs: 6 parent pairs (items: none, Everstone, Destiny Knot, Power items, both Everstone, both Power), 7 species kinds,
+  Accept without the Charm (main RNG egg), Charm, Masuda, both, and Reject, 2 seeds, delay 0 or 38.
+- With only a newer SDK: add `-p:GoldenTfm=net10.0`.

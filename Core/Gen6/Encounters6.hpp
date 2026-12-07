@@ -27,6 +27,8 @@
 #include <vector>
 
 class StaticTemplate6;
+struct WildArea6; // PokeFinderPlus
+enum class WildType6 : u8; // PokeFinderPlus
 enum class Game : u32;
 
 namespace Encounters6
@@ -51,6 +53,16 @@ namespace Encounters6
      * @brief One static encounter, or nullptr if out of range
      */
     const StaticTemplate6 *getStaticEncounter(Game version, int category, int pokemon);
+
+    /**
+     * @brief X/Y single encounter tables of one kind (PokeFinderPlus)
+     *
+     * @param version Game version (X or Y; empty for OR/AS)
+     * @param type Encounter kind
+     *
+     * @return Tables, in the games' zone order
+     */
+    std::vector<const WildArea6 *> getWildAreas(Game version, WildType6 type);
 }
 
 #endif // ENCOUNTERS6_HPP

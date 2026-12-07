@@ -65,6 +65,7 @@
 #include <Form/Gen6/Profile/ProfileManager6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Static6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Tools/SeedFinder6.hpp> // PokeFinderPlus
+#include <Form/Gen6/Wild6.hpp> // PokeFinderPlus
 #include <Form/Gen8/Eggs8.hpp>
 #include <Form/Gen8/Event8.hpp>
 #include <Form/Gen8/IDs8.hpp>
@@ -139,6 +140,7 @@ MainWindow::MainWindow(bool profile, QWidget *parent) : QMainWindow(parent), ui(
     connect(ui->pushButtonStatic8, &QPushButton::clicked, this, &MainWindow::openStatic8);
     connect(ui->pushButtonStatic6, &QPushButton::clicked, this, &MainWindow::openStatic6); // PokeFinderPlus
     connect(ui->pushButtonSeedFinder6, &QPushButton::clicked, this, &MainWindow::openSeedFinder6); // PokeFinderPlus
+    connect(ui->pushButtonWild6, &QPushButton::clicked, this, &MainWindow::openWild6); // PokeFinderPlus
     connect(ui->pushButtonCelebi2, &QPushButton::clicked, this, &MainWindow::openCelebi2); // PokeFinderPlus
     connect(ui->pushButtonIDs6, &QPushButton::clicked, this, &MainWindow::openIDs6); // PokeFinderPlus
     connect(ui->pushButtonWild8, &QPushButton::clicked, this, &MainWindow::openWild8);
@@ -745,6 +747,18 @@ void MainWindow::openStatic6()
     }
     static6->show();
     static6->raise();
+}
+
+void MainWindow::openWild6() // PokeFinderPlus
+{
+    if (!wild6)
+    {
+        wild6 = new Wild6();
+        connect(wild6, &Wild6::profilesChanged, this, &MainWindow::updateProfiles);
+        connect(this, &MainWindow::profilesChanged6, wild6, &Wild6::updateProfiles);
+    }
+    wild6->show();
+    wild6->raise();
 }
 
 void MainWindow::openProfileManager8() const

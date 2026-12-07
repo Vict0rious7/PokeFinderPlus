@@ -14,6 +14,17 @@ static class GoldenMain
 
     static void Main(string[] args)
     {
+        // PokeFinderPlus: "wild6 <out>" and "egg6 <out>" dump the wild and egg generators (WildEgg.cs)
+        if (args.Length > 1 && args[0] == "wild6")
+        {
+            GoldenWildEgg.Wild(args[1]);
+            return;
+        }
+        if (args.Length > 1 && args[0] == "egg6")
+        {
+            GoldenWildEgg.Egg(args[1]);
+            return;
+        }
         string outPath = args.Length > 0 ? args[0] : "stationary6_golden.json";
         uint[] seeds = { 0x12345678, 0xDEADBEEF };
         // (sync nature or 0xFF, shiny charm, TSV, TRV, consider delay)

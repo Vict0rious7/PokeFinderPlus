@@ -248,6 +248,8 @@ add_library(PokeFinderCore STATIC
     Gen6/Generators/IDGenerator6.hpp
     Gen6/Generators/StaticGenerator6.cpp
     Gen6/Generators/StaticGenerator6.hpp
+    Gen6/Generators/WildGenerator6.cpp
+    Gen6/Generators/WildGenerator6.hpp
     Gen6/OrasTid.cpp
     Gen6/OrasTid.hpp
     Gen6/Profile6.cpp
@@ -259,6 +261,9 @@ add_library(PokeFinderCore STATIC
     Gen6/Searchers/SeedSearcher6.cpp
     Gen6/Searchers/SeedSearcher6.hpp
     Gen6/StaticTemplate6.hpp
+    Gen6/Wild6.hpp
+    Gen6/WildArea6.hpp
+    Gen6/WildEncounters6.cpp
     Gen6/States/State6.hpp
     Gen6/XYTid.cpp
     Gen6/XYTid.hpp

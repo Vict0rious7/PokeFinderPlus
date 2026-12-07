@@ -107,6 +107,8 @@ qt_add_executable(PokeFinderTest
     Gen6/SeedSearcher6Test.hpp
     Gen6/StaticGenerator6Test.cpp
     Gen6/StaticGenerator6Test.hpp
+    Gen6/WildGenerator6Test.cpp
+    Gen6/WildGenerator6Test.hpp
     Gen6/OrasTidTest.cpp
     Gen6/OrasTidTest.hpp
     Gen6/XYTidTest.cpp
