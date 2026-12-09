@@ -4,6 +4,9 @@ PokeFinderPlus is Victor's unofficial fork of PokéFinder (GPL-3.0). Read this b
 
 ## UI: look like base PokéFinder (Victor, 2026-11-29)
 
+*2026-12-09: Victor decided PokeFinderPlus will take the Poke*Plus suite signature (UI overhaul,
+`Pokemon/Docs/Projects/Ecosystem/PLAN.md`). The rules below hold until that design spec is written, then it replaces them.*
+
 - **Copy the base app's windows, not the older PokeFinderPlus ones.** References: `Form/Gen3/Static3.ui`,
   `Form/Gen3/IDs3.ui`, `Form/Gen4/IDs4.ui`. `Celebi2` (a guided flow) predates this rule and is not a model.
 - **Minimal text.** Short labels in Title Case ("Initial Advances", "Max Frame", "TID"). No instructions, explanations,
@@ -30,6 +33,11 @@ PokeFinderPlus is Victor's unofficial fork of PokéFinder (GPL-3.0). Read this b
   `Test/main.cpp`). Gen 2 details: `Core/Gen2/README.md`.
 - Data: small tables through `Core/Resources/embed.py`; large binary tables as a big Qt resource (see `Form/Gen2/tid.qrc`).
   No Nintendo file (ROM, `.code`, save) in the repo, tests or CI; only hashes and derived numbers.
+
+## Links to other tools
+
+PokeFinderPlus talks to PokeTimerPlus (local socket, `Core/Gen6/XYTid.*` shared with it, Celebi constants) and the
+PokeGuidePlus guides quote its labels and defaults. Before merging, check `Pokemon/Docs/MAP.md` ("If you change…").
 
 ## Build and test
 
