@@ -99,7 +99,8 @@ namespace Gen2
 
         /// What to do for an attempt at in-game minute `tmin` (0 = 00:00 ... 239 = 03:59). No state change.
         Next peek(int tmin) const;
-        /// Records the attempt made at `tmin` as peek(tmin) asked (Calibrate / Hunt), with Celebi's stats.
+        /// Records the attempt made at `tmin` as peek(tmin) asked (Calibrate / Hunt), with Celebi's stats. Stats only a shiny has
+        /// (shinyStats) end the night as Done on any attempt, calibration ones included.
         Outcome add(int tmin, const std::array<int, 6> &stats);
         /// After Ask::Recalibrate at `tmin`: the hunt ends, calibration attempts follow (timer = the hunt's timer).
         void acknowledge(int tmin);

@@ -124,3 +124,43 @@ void CelebiFlowTest::replayAndPeek()
     }
     QVERIFY(f.peek(FLOW_NIGHT_END).ask == CelebiFlow::Ask::NightOver);
 }
+
+void CelebiFlowTest::shinyOnEveryAttempt()
+{
+    auto T = frTables();
+    if (!T)
+    {
+        QSKIP("POKEFINDERPLUS_GEN2_PACK has no final-farm FR pack");
+    }
+    const std::array<int, 6> SURE = { 104, 74, 71, 71, 71, 71 }; // FAAA: only a shiny has these stats
+    const std::array<int, 6> TWIN = { 100, 66, 71, 71, 71, 71 }; // 2AAA (shiny) or 2AAB (not): the player tells
+    auto ends = [&](CelebiFlow f, int t) {
+        auto o = f.add(t, SURE);
+        QVERIFY(o.shiny);
+        QVERIFY(f.shiny());
+        QVERIFY(f.peek(t + 2).ask == CelebiFlow::Ask::Done);
+        auto g = CelebiFlow::replay(T, 1594, f.events());
+        QVERIFY(g.has_value() && g->shiny());
+    };
+    // calibration: the night's first attempt, and one inside a round
+    CelebiFlow f(T, 1594);
+    ends(f, 30);
+    f.add(ROUND2[0].first, ROUND2[0].second);
+    f.add(ROUND2[1].first, ROUND2[1].second);
+    QVERIFY(f.peek(34).ask == CelebiFlow::Ask::Calibrate);
+    ends(f, 34);
+    // the hunt
+    f.add(ROUND2[2].first, ROUND2[2].second);
+    f.add(ROUND2[3].first, ROUND2[3].second);
+    QVERIFY(f.peek(38).ask == CelebiFlow::Ask::Hunt);
+    ends(f, 38);
+    // the calibration after a recalibration
+    f.add(38, { 101, 72, 67, 71, 71, 74 });
+    f.add(40, { 107, 74, 66, 71, 71, 66 });
+    QVERIFY(f.add(42, { 101, 67, 73, 69, 69, 68 }).recalibrate);
+    QVERIFY(f.peek(44).ask == CelebiFlow::Ask::Calibrate);
+    ends(f, 44);
+    // stats a non-shiny shares: an ordinary attempt
+    QVERIFY(!f.add(44, TWIN).shiny);
+    QVERIFY(!f.shiny());
+}

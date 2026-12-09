@@ -95,7 +95,11 @@ namespace Gen2
 
     nlohmann::json toJson(const Attempt &a);
     Attempt attemptFromJson(const nlohmann::json &j);
-    /// "That's a shiny" check of an attempt's stats: true when every DV candidate is shiny.
+    /// "That's a shiny" check of an attempt's stats: true when every DV candidate is shiny. At level 30 a stat can't tell DV 10
+    /// from 11 (both 71) and the HP stat can't tell HP DV 0 from 1 or 7 from 8, so 7 of the 8 shiny DV sets share their stats with
+    /// one non-shiny DV (2AAA / 2AAB, 3AAA / 2BBB, 6AAA / 6AAB, 7AAA / 8BBB, AAAA / AAAB, BAAA / ABBB, EAAA / EAAB): only Atk DV 15
+    /// (FAAA) is sure. Both can come from the same hunt plan (FR: 6AAA and 6AAB), so the window leaves the others to the player,
+    /// who sees the shiny on the console.
     bool shinyStats(const std::array<int, 6> &stats);
     /// No DV gives these stats (a typo, or another Pokémon).
     bool impossibleStats(const std::array<int, 6> &stats);

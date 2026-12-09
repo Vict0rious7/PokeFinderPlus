@@ -596,11 +596,7 @@ void Celebi2::addAttempt()
     stats[0]->setFocus();
     stats[0]->selectAll();
     save();
-    refresh();
-    if (o.shiny)
-    {
-        QMessageBox::information(this, tr("Shiny"), tr("Shiny Celebi!"));
-    }
+    refresh(); // no "Shiny Celebi!" box: the player sees the shiny, and the stats tell only 1 shiny DV set in 8 (shinyStats)
 }
 
 void Celebi2::confirmAsk()

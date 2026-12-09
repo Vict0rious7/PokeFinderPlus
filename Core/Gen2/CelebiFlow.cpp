@@ -945,6 +945,12 @@ namespace Gen2
             throw std::logic_error("CelebiFlow::add: no attempt is asked at this minute");
         }
         log.push_back({ { "e", "att" }, { "t", tmin }, { "s", stats } });
+        if (shinyStats(stats)) // first, on every attempt (calibration ones included)
+        {
+            phase = Phase::Shiny;
+            o.shiny = true;
+            return o;
+        }
         if (phase == Phase::Calibrate)
         {
             Attempt a;
@@ -977,12 +983,6 @@ namespace Gen2
             resetSecond = hp.n.resetSecond; // LRESET
         }
         moved += hp.n.move;
-        if (shinyStats(stats))
-        {
-            phase = Phase::Shiny;
-            o.shiny = true;
-            return o;
-        }
         bool fit = false;
         for (auto cc : dvCands(stats))
         {
