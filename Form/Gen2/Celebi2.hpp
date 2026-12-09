@@ -30,6 +30,7 @@
 #include <memory>
 #include <optional>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
@@ -64,7 +65,7 @@ private:
     std::optional<Gen2::CelebiFlow> flow;
     bool nightOver = false; // the in-game clock passed 03:59 (estimated from the last event, never early)
     bool settingTime = false; // the window moves the in-game time (not the player)
-    QString sentKey; // the last details PokeTimerPlus accepted
+    QString sentKey; // the last details sent automatically
 
     // ---- widgets
     QComboBox *language, *roamers;
@@ -73,6 +74,7 @@ private:
     QTimeEdit *ingame;
     QLabel *step, *reset, *timerLabel;
     QPushButton *send;
+    QCheckBox *autoSend; // send to PokeTimerPlus whenever the details change (saved; off: only on Send)
     QStandardItemModel *phaseModel;
     TableView *phaseTable;
     QSpinBox *stats[6];
@@ -88,7 +90,7 @@ private:
     void addAttempt();
     void confirmAsk(); // Re-saved / Recalibrate acknowledged
     void undoLast();
-    void sendNext(bool quiet);
+    void sendNext(bool quiet); // quiet: automatic (no message, PokeTimerPlus stays in the background)
     int tmin() const; // the in-game minute shown (0 = 00:00): the player sets the minute they reset in
     int lastAttemptMinute() const; // -1 before the first attempt
     void checkNightOver(); // Night Over once the last event's minute plus the real time since reaches 04:00

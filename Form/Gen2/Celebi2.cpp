@@ -23,6 +23,7 @@
 #include <Core/Gen6/XYTid.hpp>
 #include <Form/Controls/TableView.hpp>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -38,6 +39,7 @@
 #include <QLocalSocket>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QSpinBox>
 #include <QStandardItemModel>
 #include <QStandardPaths>
@@ -200,7 +202,12 @@ Celebi2::Celebi2(QWidget *parent) : QWidget(parent)
     nextForm->addRow(tr("Step"), step);
     nextForm->addRow(tr("Reset (s)"), reset);
     nextForm->addRow(tr("Timer (ms)"), timerLabel);
-    nextForm->addRow(send);
+    autoSend = new QCheckBox(tr("Auto Send"));
+    autoSend->setChecked(QSettings().value("celebi/autoSend", false).toBool());
+    auto *sendRow = new QHBoxLayout;
+    sendRow->addWidget(send);
+    sendRow->addWidget(autoSend);
+    nextForm->addRow(sendRow);
     top->addWidget(next);
 
     phaseModel = new QStandardItemModel(this);
@@ -262,6 +269,14 @@ Celebi2::Celebi2(QWidget *parent) : QWidget(parent)
         refresh();
     });
     connect(send, &QPushButton::clicked, this, [this] { sendNext(false); });
+    connect(autoSend, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue("celebi/autoSend", on);
+        sentKey.clear();
+        if (on)
+        {
+            refresh();
+        }
+    });
     connect(add, &QPushButton::clicked, this, &Celebi2::addAttempt);
     connect(confirm, &QPushButton::clicked, this, &Celebi2::confirmAsk);
     connect(undo, &QPushButton::clicked, this, &Celebi2::undoLast);
@@ -524,7 +539,7 @@ void Celebi2::refresh()
     confirm->setVisible(ask);
     confirm->setEnabled(ask);
     confirm->setText(n.ask == CelebiFlow::Ask::Resave ? tr("Re-saved") : tr("OK"));
-    if (attempt && !rows.empty())
+    if (attempt && !rows.empty() && autoSend->isChecked())
     {
         sendNext(true);
     }
@@ -649,7 +664,14 @@ void Celebi2::sendNext(bool quiet)
     {
         return;
     }
-    sentKey = line; // a quiet send is tried once per change
+    if (quiet)
+    {
+        sentKey = line; // an automatic send is tried once per change
+    }
+    else
+    {
+        line += " show=1"; // PokeTimerPlus comes to the front
+    }
     QLocalSocket socket;
     socket.connectToServer(XYTid::SOCKET_NAME);
     QByteArray reply;
