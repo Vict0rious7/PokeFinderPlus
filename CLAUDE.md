@@ -23,6 +23,8 @@ PokeFinderPlus is Victor's unofficial fork of PokéFinder (GPL-3.0). Read this b
   absolute frames (from the VC Reset confirm); players turn them into timer phases themselves. No reaction-time lead
   (e.g. Victor's 12 frames) in shown values: that belongs to the player's setup.
 - When unsure, do what the base app does and ask Victor rather than adding UI.
+- Language: PFP keeps base PokéFinder's translations and follows the language set in its Settings (Victor uses
+  French). New windows still need `tr()` on every string.
 
 ## Code
 
