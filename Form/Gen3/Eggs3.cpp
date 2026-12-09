@@ -55,6 +55,8 @@ Eggs3::Eggs3(QWidget *parent) : QWidget(parent), ui(new Ui::Eggs3)
     ui->textBoxEmeraldMinRedraws->setValues(0, 255, 3, 10);
     ui->textBoxEmeraldMaxRedraws->setValues(0, 255, 3, 10);
     ui->textBoxEmeraldCalibration->setValues(0, 255, 3, 10);
+    // PokeFinderPlus: 19, not the .ui's 18 (pokeemerald + mGBA, 2026-12-09; PokeGuidePlus Emerald egg guide)
+    ui->textBoxEmeraldCalibration->setText("19"); // PokeFinderPlus
 
     ui->textBoxRSFRLGSeedHeld->setValues(InputType::Seed16Bit);
     ui->textBoxRSFRLGSeedPickup->setValues(InputType::Seed16Bit);
