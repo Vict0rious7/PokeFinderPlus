@@ -32,6 +32,8 @@ qt_standard_project_setup()
 add_library(PokeFinderIncludes INTERFACE)
 target_include_directories(PokeFinderIncludes INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
+# PokeFinderPlus: the Poke*Plus look (palette, frame, components), git submodule pinned per app
+add_subdirectory(External/PokePlusUi)
 add_subdirectory(Core)
 if (TEST)
     add_compile_definitions(TEST)
@@ -55,6 +57,7 @@ set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/pokefinder.icns PROPERTI
 set_target_properties(PokeFinder PROPERTIES 
     MACOSX_BUNDLE_ICON_FILE pokefinder.icns
     MACOSX_BUNDLE_BUNDLE_NAME PokeFinderPlus # PokeFinderPlus: name in the macOS menu bar (settings keep the PokeFinder name)
+    MACOSX_BUNDLE_GUI_IDENTIFIER io.github.vict0rious7.pokefinderplus # PokeFinderPlus: settings stay under "PokeFinder Team"
 )
 
 # PokeFinderPlus: the Dock and Finder show the bundle's file name, so build PokeFinderPlus.app on macOS
@@ -62,7 +65,7 @@ if (APPLE)
     set_target_properties(PokeFinder PROPERTIES OUTPUT_NAME PokeFinderPlus)
 endif()
 
-target_link_libraries(PokeFinder PRIVATE PokeFinderCore PokeFinderForm Qt6::Core Qt6::Widgets Threads::Threads)
+target_link_libraries(PokeFinder PRIVATE PokeFinderCore PokeFinderForm PokePlusUi Qt6::Core Qt6::Widgets Threads::Threads) # PokeFinderPlus: PokePlusUi
 
 # PokeFinderPlus: the Gen 2 Celebi tables (a folder with one <lang>/manifest.json pack per language, ~48 MB each; not in the
 # repo) copied next to the app: Contents/Resources/celebi on macOS, celebi/ beside the executable elsewhere

@@ -283,6 +283,8 @@ set(PROJECT_SOURCES
     Util/Researcher.hpp
     Util/Settings.cpp
     Util/Settings.hpp
+    Util/ToolWindows.cpp # PokeFinderPlus
+    Util/ToolWindows.hpp # PokeFinderPlus
 )
 
 qt_add_resources(PROJECT_RESOURCES ${PROJECT_QRC})
@@ -304,4 +306,4 @@ qt_add_translations(PokeFinderForm
 )
 
 target_include_directories(PokeFinderForm PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(PokeFinderForm PRIVATE PokeFinderCore PokeFinderIncludes PokeFinderModel Qt6::Core Qt6::Network Qt6::Widgets)
+target_link_libraries(PokeFinderForm PRIVATE PokeFinderCore PokeFinderIncludes PokeFinderModel Qt6::Core Qt6::Network Qt6::Widgets PokePlusUi) # PokeFinderPlus: PokePlusUi

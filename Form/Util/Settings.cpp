@@ -15,22 +15,34 @@
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ *
+ * Modified 2026-12-09 by Vict0rious7 for PokeFinderPlus (unofficial fork): the Poke*Plus Settings dialog (PokePlusUi).
+ * The base form's rows move into it (Theme first, Profiles Path last) and are saved on OK, with the same keys; the
+ * theme applies at once, a new language still asks for a restart.
  */
 
 #include "Settings.hpp"
 #include "ui_Settings.h"
 #include <Core/Parents/ProfileLoader.hpp>
+#include <PokePlusUi/Palette.hpp> // PokeFinderPlus
 #include <QApplication>
 #include <QFileDialog>
+#include <QFormLayout> // PokeFinderPlus
+#include <QHBoxLayout> // PokeFinderPlus
 #include <QHeaderView>
 #include <QMessageBox>
 #include <QProcess>
 #include <QSettings>
 #include <QThread>
 
-Settings::Settings(QWidget *parent) : QWidget(parent), ui(new Ui::Settings)
+// PokeFinderPlus: the theme is the base "style" setting (auto / dark / light)
+Settings::Settings(QWidget *parent) :
+    PokePlus::SettingsDialog(QSettings().value("settings/style").toString(), QString(), parent), ui(new Ui::Settings)
 {
-    ui->setupUi(this);
+    // PokeFinderPlus: the base form builds the rows in a hidden holder, then they move into the dialog
+    auto *holder = new QWidget(this);
+    ui->setupUi(holder);
+    holder->hide();
     setAttribute(Qt::WA_QuitOnClose, false);
     setAttribute(Qt::WA_DeleteOnClose);
 
@@ -53,19 +65,6 @@ Settings::Settings(QWidget *parent) : QWidget(parent), ui(new Ui::Settings)
     // Profiles
     QString profile = setting.value("profiles").toString();
     ui->lineEditProfiles->setText(profile);
-
-    // Style
-    QString style = setting.value("style").toString();
-    QStringList styles = { "auto", "dark", "light" };
-    for (int i = 0; i < styles.size(); i++)
-    {
-        const QString &sty = styles[i];
-        ui->comboBoxStyle->setItemData(i, sty);
-        if (style == sty)
-        {
-            ui->comboBoxStyle->setCurrentIndex(i);
-        }
-    }
 
     // Table header size
     auto size = setting.value("headerSize").value<QHeaderView::ResizeMode>();
@@ -93,11 +92,20 @@ Settings::Settings(QWidget *parent) : QWidget(parent), ui(new Ui::Settings)
 
     setting.endGroup();
 
-    connect(ui->comboBoxLanguage, &QComboBox::currentIndexChanged, this, &Settings::languageIndexChanged);
+    // PokeFinderPlus: rows after Theme, in the base order without Style; Profiles Path last
+    addRow(ui->labelLanguage->text(), ui->comboBoxLanguage);
+    addRow(ui->labelTableHeaderSize->text(), ui->comboBoxTableHeaderSize);
+    addRow(ui->labelThreads->text(), ui->comboBoxThreads);
+    auto *profiles = new QWidget;
+    auto *profilesRow = new QHBoxLayout(profiles);
+    profilesRow->setContentsMargins(0, 0, 0, 0);
+    profilesRow->addWidget(ui->lineEditProfiles, 1);
+    profilesRow->addWidget(ui->pushButtonProfile);
+    ui->lineEditProfiles->setMinimumWidth(220);
+    ui->pushButtonProfile->setText(tr("Change…")); // opens a file dialog
+    addRow(ui->labelProfiles->text(), profiles);
+
     connect(ui->pushButtonProfile, &QPushButton::clicked, this, &Settings::changeProfiles);
-    connect(ui->comboBoxStyle, &QComboBox::currentIndexChanged, this, &Settings::styleIndexChanged);
-    connect(ui->comboBoxTableHeaderSize, &QComboBox::currentIndexChanged, this, &Settings::tableHeaderSizeIndexChanged);
-    connect(ui->comboBoxThreads, &QComboBox::currentIndexChanged, this, &Settings::threadsIndexChanged);
 
     if (setting.contains("settingsForm/geometry"))
     {
@@ -111,6 +119,46 @@ Settings::~Settings()
     setting.setValue("settingsForm/geometry", this->saveGeometry());
 
     delete ui;
+}
+
+void Settings::accept()
+{
+    // PokeFinderPlus: what the base form saved on each change, saved on OK
+    QSettings setting;
+    setting.beginGroup("settings");
+    if (setting.value("style").toString() != theme())
+    {
+        setting.setValue("style", theme());
+        PokePlus::applyTheme(theme());
+    }
+    setting.setValue("headerSize", ui->comboBoxTableHeaderSize->currentData());
+    setting.setValue("threads", ui->comboBoxThreads->currentData().toInt());
+
+    QString fileName = ui->lineEditProfiles->text();
+    if (setting.value("profiles").toString() != fileName)
+    {
+        setting.setValue("profiles", fileName);
+        ProfileLoader::init(fileName.toStdWString());
+    }
+
+    QString language = ui->comboBoxLanguage->currentData().toString();
+    bool restart = false;
+    if (setting.value("locale").toString() != language)
+    {
+        setting.setValue("locale", language);
+
+        QMessageBox msg(QMessageBox::Question, tr("Language update"), tr("Restart for changes to take effect. Restart now?"),
+                        QMessageBox::Yes | QMessageBox::No);
+        restart = msg.exec() == QMessageBox::Yes;
+    }
+    setting.endGroup();
+
+    PokePlus::SettingsDialog::accept();
+    if (restart)
+    {
+        QProcess::startDetached(QApplication::applicationFilePath());
+        QApplication::quit();
+    }
 }
 
 void Settings::changeProfiles()
@@ -129,74 +177,6 @@ void Settings::changeProfiles()
             }
         }
 
-        QSettings setting;
-        setting.setValue("settings/profiles", fileName);
-
-        ProfileLoader::init(fileName.toStdWString());
-
-        ui->lineEditProfiles->setText(fileName);
-    }
-}
-
-void Settings::languageIndexChanged(int index)
-{
-    if (index >= 0)
-    {
-        QSettings setting;
-        QString currentLanguage = setting.value("settings/locale").toString();
-        QString language = ui->comboBoxLanguage->currentData().toString();
-
-        if (currentLanguage != language)
-        {
-            setting.setValue("settings/locale", language);
-
-            QMessageBox msg(QMessageBox::Question, tr("Language update"), tr("Restart for changes to take effect. Restart now?"),
-                            QMessageBox::Yes | QMessageBox::No);
-            if (msg.exec() == QMessageBox::Yes)
-            {
-                QProcess::startDetached(QApplication::applicationFilePath());
-                QApplication::quit();
-            }
-        }
-    }
-}
-
-void Settings::styleIndexChanged(int index)
-{
-    if (index >= 0)
-    {
-        QSettings setting;
-        QString currentStyle = setting.value("settings/style").toString();
-        QString style = ui->comboBoxStyle->currentData().toString();
-        if (currentStyle != style)
-        {
-            setting.setValue("settings/style", style);
-
-            QMessageBox msg(QMessageBox::Question, tr("Style change"), tr("Restart for changes to take effect. Restart now?"),
-                            QMessageBox::Yes | QMessageBox::No);
-            if (msg.exec() == QMessageBox::Yes)
-            {
-                QProcess::startDetached(QApplication::applicationFilePath());
-                QApplication::quit();
-            }
-        }
-    }
-}
-
-void Settings::tableHeaderSizeIndexChanged(int index)
-{
-    if (index >= 0)
-    {
-        QSettings setting;
-        setting.setValue("settings/headerSize", ui->comboBoxTableHeaderSize->currentData());
-    }
-}
-
-void Settings::threadsIndexChanged(int index)
-{
-    if (index >= 0)
-    {
-        QSettings setting;
-        setting.setValue("settings/threads", ui->comboBoxThreads->currentData().toInt());
+        ui->lineEditProfiles->setText(fileName); // PokeFinderPlus: saved on OK
     }
 }

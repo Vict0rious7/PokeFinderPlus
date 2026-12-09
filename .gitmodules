@@ -1,3 +1,6 @@
 [submodule "Core/Resources/EncounterTables"]
 	path = Core/Resources/EncounterTables
 	url = https://github.com/Admiral-Fish/EncounterTableGenerator
+[submodule "External/PokePlusUi"]
+	path = External/PokePlusUi
+	url = https://github.com/Vict0rious7/PokePlusUi

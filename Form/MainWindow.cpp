@@ -24,11 +24,15 @@
  * 2026-11-29: Gen 2 tab, IDs window (Crystal VC trainer IDs).
  * 2026-11-12: Gen 6 IDs (X / Y) window. 2026-11-13: X/Y and OR/AS tabs, button "IDs" like the other generations.
  * 2026-12-07: Gen 6 Wild, Egg and Seed Finder (Save) windows.
+ * 2026-12-09: the Poke*Plus frame (PokePlusUi): header row per generation tab with a Guide link, Settings… in the
+ * status bar and on Cmd+, (in place of Tools → Settings); tool windows get the primary buttons and Guide links.
  */
 
 #include "MainWindow.hpp"
 #include "ui_MainWindow.h"
 #include <Core/Util/Translator.hpp>
+#include <Form/Gen2/Celebi2.hpp> // PokeFinderPlus
+#include <Form/Gen2/IDs2.hpp> // PokeFinderPlus
 #include <Form/Gen3/Eggs3.hpp>
 #include <Form/Gen3/GameCube.hpp>
 #include <Form/Gen3/IDs3.hpp>
@@ -62,14 +66,12 @@
 #include <Form/Gen5/Tools/Phenomenon.hpp>
 #include <Form/Gen5/Tools/SHA1CacheFinder.hpp>
 #include <Form/Gen5/Wild5.hpp>
-#include <Form/Gen2/Celebi2.hpp> // PokeFinderPlus
-#include <Form/Gen2/IDs2.hpp> // PokeFinderPlus
+#include <Form/Gen6/Eggs6.hpp> // PokeFinderPlus
 #include <Form/Gen6/IDs6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Profile/ProfileManager6.hpp> // PokeFinderPlus
+#include <Form/Gen6/SaveSeed6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Static6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Tools/SeedFinder6.hpp> // PokeFinderPlus
-#include <Form/Gen6/Eggs6.hpp> // PokeFinderPlus
-#include <Form/Gen6/SaveSeed6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Wild6.hpp> // PokeFinderPlus
 #include <Form/Gen8/Eggs8.hpp>
 #include <Form/Gen8/Event8.hpp>
@@ -85,11 +87,14 @@
 #include <Form/Util/IVToPID.hpp>
 #include <Form/Util/Researcher.hpp>
 #include <Form/Util/Settings.hpp>
+#include <Form/Util/ToolWindows.hpp> // PokeFinderPlus
 #include <Form/version.h>
+#include <PokePlusUi/Frame.hpp> // PokeFinderPlus
 #include <QClipboard>
 #include <QDate>
 #include <QDesktopServices>
 #include <QFile>
+#include <QIcon> // PokeFinderPlus
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QSettings>
@@ -100,6 +105,42 @@ MainWindow::MainWindow(bool profile, QWidget *parent) : QMainWindow(parent), ui(
 {
     ui->setupUi(this);
     setWindowTitle(QString("Pok\303\251FinderPlus %1 (unofficial fork of Pok\303\251Finder)").arg(POKEFINDER_VERSION));
+
+    // PokeFinderPlus: the base generation tabs move into the Poke*Plus frame; each gets a header (title, the games it
+    // covers, Guide link to its PokeGuidePlus section)
+    struct Header
+    {
+        QString title;
+        QString games;
+        QString guide;
+    };
+    const QHash<QString, Header> headers
+        = { { "tabGen2", { tr("Generation 2"), tr("Crystal (3DS Virtual Console)"), "https://vict0rious7.github.io/pokeguideplus/#gen2" } },
+            { "tabGen3",
+              { tr("Generation 3"), tr("Ruby, Sapphire, Emerald, FireRed, LeafGreen, Colosseum, XD"),
+                "https://vict0rious7.github.io/pokeguideplus/#gen3" } },
+            { "tabGen4",
+              { tr("Generation 4"), tr("Diamond, Pearl, Platinum, HeartGold, SoulSilver"),
+                "https://vict0rious7.github.io/pokeguideplus/#gen4" } },
+            { "tabGen5",
+              { tr("Generation 5"), tr("Black, White, Black 2, White 2"), "https://vict0rious7.github.io/pokeguideplus/#gen5" } },
+            { "tabGen6", { tr("Generation 6"), tr("X, Y, Omega Ruby, Alpha Sapphire"), QString() } },
+            { "tabGen8", { tr("Generation 8"), tr("Sword, Shield, Brilliant Diamond, Shining Pearl"), QString() } } };
+    frame = new PokePlus::Frame;
+    frame->setIcon(QIcon(":/images/pokefinder.ico"));
+    while (ui->tabWidget->count() > 0)
+    {
+        QWidget *page = ui->tabWidget->widget(0);
+        const QString tab = ui->tabWidget->tabText(0);
+        ui->tabWidget->removeTab(0);
+        const Header header = headers.value(page->objectName());
+        frame->addPage(page, tab, header.title, header.games, header.guide);
+    }
+    setCentralWidget(frame); // deletes the emptied base tab widget
+    connect(frame, &PokePlus::Frame::settingsRequested, this, &MainWindow::openSettings);
+    ui->menuTools->insertAction(ui->actionSettings, frame->settingsAction()); // macOS: app menu, Cmd+,
+    ui->menuTools->removeAction(ui->actionSettings);
+    new ToolWindows(this);
 
     connect(ui->pushButtonEgg3, &QPushButton::clicked, this, &MainWindow::openEgg3);
     connect(ui->pushButtonGameCube, &QPushButton::clicked, this, &MainWindow::openGameCube);

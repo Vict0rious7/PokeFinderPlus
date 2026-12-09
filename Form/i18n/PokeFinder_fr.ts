@@ -4960,6 +4960,54 @@ Profile is missing or has an incompatible SHA cache.</source>
         <source>Phenomenon</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Generation 2</source>
+        <translation>Génération 2</translation>
+    </message>
+    <message>
+        <source>Generation 3</source>
+        <translation>Génération 3</translation>
+    </message>
+    <message>
+        <source>Generation 4</source>
+        <translation>Génération 4</translation>
+    </message>
+    <message>
+        <source>Generation 5</source>
+        <translation>Génération 5</translation>
+    </message>
+    <message>
+        <source>Generation 6</source>
+        <translation>Génération 6</translation>
+    </message>
+    <message>
+        <source>Generation 8</source>
+        <translation>Génération 8</translation>
+    </message>
+    <message>
+        <source>Crystal (3DS Virtual Console)</source>
+        <translation>Cristal (Console virtuelle 3DS)</translation>
+    </message>
+    <message>
+        <source>Ruby, Sapphire, Emerald, FireRed, LeafGreen, Colosseum, XD</source>
+        <translation>Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille, Colosseum, XD</translation>
+    </message>
+    <message>
+        <source>Diamond, Pearl, Platinum, HeartGold, SoulSilver</source>
+        <translation>Diamant, Perle, Platine, Or HeartGold, Argent SoulSilver</translation>
+    </message>
+    <message>
+        <source>Black, White, Black 2, White 2</source>
+        <translation>Noir, Blanc, Noir 2, Blanc 2</translation>
+    </message>
+    <message>
+        <source>X, Y, Omega Ruby, Alpha Sapphire</source>
+        <translation>X, Y, Rubis Oméga, Saphir Alpha</translation>
+    </message>
+    <message>
+        <source>Sword, Shield, Brilliant Diamond, Shining Pearl</source>
+        <translation>Épée, Bouclier, Diamant Étincelant, Perle Scintillante</translation>
+    </message>
 </context>
 <context>
     <name>PIDToIV</name>
@@ -5169,6 +5217,61 @@ Profile is missing or has an incompatible SHA cache.</source>
         <location filename="../../Model/Gen5/PhenomenonModel.hpp" line="121"/>
         <source>Buttons</source>
         <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PokePlus</name>
+    <message>
+        <source>Settings…</source>
+        <translation>Paramètres…</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Thème</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatique</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Sombre</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Clair</translation>
+    </message>
+    <message>
+        <source>Data</source>
+        <translation>Données</translation>
+    </message>
+    <message>
+        <source>Open data folder</source>
+        <translation>Ouvrir le dossier des données</translation>
+    </message>
+    <message>
+        <source>Guide</source>
+        <translation>Guide</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Copié</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Détails</translation>
+    </message>
+    <message>
+        <source>Hide details</source>
+        <translation>Masquer les détails</translation>
     </message>
 </context>
 <context>
@@ -7487,35 +7590,35 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
     <message>
         <source>Chinese</source>
-        <translation type="unfinished"></translation>
+        <translation>Chinois</translation>
     </message>
     <message>
         <source>English</source>
-        <translation type="unfinished"></translation>
+        <translation>Anglais</translation>
     </message>
     <message>
         <source>French</source>
-        <translation type="unfinished"></translation>
+        <translation>Français</translation>
     </message>
     <message>
         <source>German</source>
-        <translation type="unfinished"></translation>
+        <translation>Allemand</translation>
     </message>
     <message>
         <source>Italian</source>
-        <translation type="unfinished"></translation>
+        <translation>Italien</translation>
     </message>
     <message>
         <source>Japanese</source>
-        <translation type="unfinished"></translation>
+        <translation>Japonais</translation>
     </message>
     <message>
         <source>Korean</source>
-        <translation type="unfinished"></translation>
+        <translation>Coréen</translation>
     </message>
     <message>
         <source>Spanish</source>
-        <translation type="unfinished"></translation>
+        <translation>Espagnol</translation>
     </message>
     <message>
         <source>Style</source>
@@ -7531,11 +7634,11 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
     <message>
         <source>Threads</source>
-        <translation type="unfinished"></translation>
+        <translation>Threads</translation>
     </message>
     <message>
         <source>Profiles Path</source>
-        <translation type="unfinished"></translation>
+        <translation>Chemin des profils</translation>
     </message>
     <message>
         <source>Change</source>
@@ -7544,13 +7647,13 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <location filename="../Util/Settings.cpp" line="153"/>
         <source>Language update</source>
-        <translation type="unfinished"></translation>
+        <translation>Changement de langue</translation>
     </message>
     <message>
         <location filename="../Util/Settings.cpp" line="153"/>
         <location filename="../Util/Settings.cpp" line="175"/>
         <source>Restart for changes to take effect. Restart now?</source>
-        <translation type="unfinished"></translation>
+        <translation>Redémarrer pour appliquer les changements. Redémarrer maintenant ?</translation>
     </message>
     <message>
         <location filename="../Util/Settings.cpp" line="175"/>
@@ -7560,28 +7663,32 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <location filename="../Util/Settings.cpp" line="126"/>
         <source>Profile File</source>
-        <translation type="unfinished"></translation>
+        <translation>Fichier de profils</translation>
     </message>
     <message>
         <location filename="../Util/Settings.cpp" line="126"/>
         <source>There was a problem creating the file</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossible de créer le fichier</translation>
     </message>
     <message>
         <source>Table Header Size</source>
-        <translation type="unfinished"></translation>
+        <translation>Taille des en-têtes</translation>
     </message>
     <message>
         <source>Stretch to fit contents</source>
-        <translation type="unfinished"></translation>
+        <translation>Ajuster au contenu</translation>
     </message>
     <message>
         <source>Stretch to fit width</source>
-        <translation type="unfinished"></translation>
+        <translation>Ajuster à la largeur</translation>
     </message>
     <message>
         <source>Auto</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Modifier…</translation>
     </message>
 </context>
 <context>

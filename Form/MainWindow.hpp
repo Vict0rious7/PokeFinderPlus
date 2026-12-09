@@ -18,6 +18,7 @@
  *
  * Modified 2026-11-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
  * Gen 6 windows.
+ * 2026-12-09: the Poke*Plus frame (PokePlusUi) around the generation tabs.
  */
 
 #ifndef MAINWINDOW_HPP
@@ -54,6 +55,10 @@ class Static8;
 class Wild8;
 class Underground;
 class QActionGroup;
+namespace PokePlus // PokeFinderPlus
+{
+    class Frame;
+}
 
 namespace Ui
 {
@@ -108,6 +113,7 @@ public:
 
 private:
     Ui::MainWindow *ui;
+    PokePlus::Frame *frame; // PokeFinderPlus: header row, generation tabs, status bar with Settings…
 
     // Gen 3
     Eggs3 *egg3 = nullptr;

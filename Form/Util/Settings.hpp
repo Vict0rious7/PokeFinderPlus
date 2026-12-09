@@ -15,12 +15,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ *
+ * Modified 2026-12-09 by Vict0rious7 for PokeFinderPlus (unofficial fork): the Poke*Plus Settings dialog (PokePlusUi):
+ * Theme first, the base rows, Profiles Path last; saved on OK.
  */
 
 #ifndef SETTINGS_HPP
 #define SETTINGS_HPP
 
-#include <QWidget>
+#include <PokePlusUi/SettingsDialog.hpp> // PokeFinderPlus
 
 namespace Ui
 {
@@ -30,7 +33,7 @@ namespace Ui
 /**
  * @brief Provides an interface to view/modify application settings
  */
-class Settings : public QWidget
+class Settings : public PokePlus::SettingsDialog // PokeFinderPlus
 {
     Q_OBJECT
 public:
@@ -49,39 +52,17 @@ public:
 private:
     Ui::Settings *ui;
 
+public slots:
+    /**
+     * @brief PokeFinderPlus: saves the settings, applies the theme, offers a restart for a new language
+     */
+    void accept() override;
+
 private slots:
     /**
-     * @brief Handles updating the path to the profiles file
+     * @brief Picks the profiles file (saved on OK)
      */
     void changeProfiles();
-
-    /**
-     * @brief Updates the saved language settings
-     *
-     * @param index Language index
-     */
-    void languageIndexChanged(int index);
-
-    /**
-     * @brief Updates the saved style settings
-     *
-     * @param index Style index
-     */
-    void styleIndexChanged(int index);
-
-    /**
-     * @brief Updates the saved table header size settings
-     *
-     * @param index Table header size index
-     */
-    void tableHeaderSizeIndexChanged(int index);
-
-    /**
-     * @brief Updates the saved thread settings
-     *
-     * @param index Threads index
-     */
-    void threadsIndexChanged(int index);
 };
 
 #endif // SETTINGS_HPP

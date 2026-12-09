@@ -18,11 +18,13 @@
  *
  * Modified 2026-11-08 by Vict0rious7 for PokeFinderPlus (unofficial fork):
  * POKEFINDERPLUS_SMOKE_TEST start-up check used by CI on the packaged app.
+ * 2026-12-09: theme through PokePlusUi (Ember palette); the saved "style" value (auto / dark / light) is kept.
  */
 
 #include <Core/Parents/ProfileLoader.hpp>
 #include <Core/Util/Translator.hpp>
 #include <Form/MainWindow.hpp>
+#include <PokePlusUi/Palette.hpp> // PokeFinderPlus
 #include <QApplication>
 #include <QFile>
 #include <QHeaderView>
@@ -97,17 +99,8 @@ int main(int argc, char *argv[])
     QString profilePath = setting.value("profiles").toString();
     bool profile = ProfileLoader::init(profilePath.toStdWString());
 
-    a.setStyle("fusion");
-    if (setting.value("style").toString() == "dark")
-    {
-        auto *hints = a.styleHints();
-        hints->setColorScheme(Qt::ColorScheme::Dark);
-    }
-    else if (setting.value("style").toString() == "light")
-    {
-        auto *hints = a.styleHints();
-        hints->setColorScheme(Qt::ColorScheme::Light);
-    }
+    // PokeFinderPlus: Fusion, the color scheme and the Ember palette from PokePlusUi (same "style" values)
+    PokePlus::applyTheme(setting.value("style").toString());
 
     QString locale = setting.value("locale").toString();
     Translator::init(locale.toStdString());

@@ -4,8 +4,13 @@ PokeFinderPlus is Victor's unofficial fork of PokéFinder (GPL-3.0). Read this b
 
 ## UI: look like base PokéFinder (Victor, 2026-11-29)
 
-*2026-12-09: Victor decided PokeFinderPlus will take the Poke*Plus suite signature (UI overhaul,
-`Pokemon/Docs/Projects/Ecosystem/PLAN.md`). The rules below hold until that design spec is written, then it replaces them.*
+*The suite look (`Pokemon/Docs/Design/DESIGN-SPEC.md`) comes from **PokePlusUi** (submodule `External/PokePlusUi`,
+pinned): `main.cpp` calls `PokePlus::applyTheme` (setting key `style`, auto / dark / light), the main window's
+generation tabs sit in `PokePlus::Frame` (header per tab, Settings… in the status bar and on ⌘,), Settings is a
+`PokePlus::SettingsDialog`. Tool windows keep their base forms: `Form/Util/ToolWindows` turns their Generate / Search
+buttons into primary buttons and adds "Guide ↗" where a PokeGuidePlus guide fits (every URL also in the site's
+`src/app-links.txt`). New strings: `tr()` + French in `Form/i18n/PokeFinder_fr.ts` (PokePlusUi's in context `PokePlus`).
+The rules below still hold for the tool windows.*
 
 - **Copy the base app's windows, not the older PokeFinderPlus ones.** References: `Form/Gen3/Static3.ui`,
   `Form/Gen3/IDs3.ui`, `Form/Gen4/IDs4.ui`. `Celebi2` (a guided flow) predates this rule and is not a model.
