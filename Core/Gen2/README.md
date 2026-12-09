@@ -3,7 +3,8 @@
 The engine behind PokeFinderPlus's Gen 2 tool: it plans the presses that give a shiny Celebi at the Ilex Forest shrine
 in the 3DS Virtual Console release of Pokémon Crystal (FR, DE, IT, ES, EN). It also infers the hidden values from the
 player's attempts and says when to switch plans, move the timer, re-save or recalibrate. The window is `Form/Gen2/Celebi2`: it
-runs `CelebiFlow` on the tables shipped with the app (`POKEFINDERPLUS_CELEBI_TABLES` at configure time copies them into the bundle).
+runs `CelebiFlow` on the tables shipped with the app (`POKEFINDERPLUS_CELEBI_TABLES` at configure time copies them into the bundle; CI takes them from the pre-release pinned in
+`.github/celebi-tables.env`).
 
 ## What is here
 
