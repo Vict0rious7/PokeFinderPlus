@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <Test/Gen2/Gen2TestFiles.hpp>
+#include <set>
 
 using namespace Gen2;
 
@@ -107,7 +108,6 @@ void CelebiToolTest::roundTrips()
     QVERIFY(loadGrids(path + ".missing").empty());
     QCOMPARE(framesToMs(-21), -351);
     QCOMPARE(framesToMs(5), 84);
-    QVERIFY(shinyStats({ 105, 61, 64, 64, 64, 64 }) == dvShiny(*dvCands({ 105, 61, 64, 64, 64, 64 }).begin()));
     QVERIFY(impossibleStats({ 1, 1, 1, 1, 1, 1 }));
 }
 
@@ -263,4 +263,54 @@ void CelebiToolTest::noMinuteCarryBound()
     }
     qInfo("no-minute-carry bound: %d calibrations without a minute carry, %d later clocks with one", cases, bad);
     QCOMPARE(bad, 0);
+}
+
+void CelebiToolTest::shinyStatsRule()
+{
+    // Gen 2's shiny DVs: Def, Spe and Spc 10, Atk 2 / 3 / 6 / 7 / 10 / 11 / 14 / 15, read back from level-30 Celebi stats
+    auto ruleShiny = [](int dv) {
+        int a = dv >> 12, d = (dv >> 8) & 15, sp = (dv >> 4) & 15, sc = dv & 15;
+        return d == 10 && sp == 10 && sc == 10 && (a & 2);
+    };
+    std::set<std::uint16_t> twins;
+    int shiny = 0;
+    for (int dv = 0; dv < 65536; dv++)
+    {
+        auto s = dvStats(static_cast<std::uint16_t>(dv));
+        const auto &c = dvCands(s);
+        QVERIFY(c.contains(static_cast<std::uint16_t>(dv)));
+        QCOMPARE(dvShiny(static_cast<std::uint16_t>(dv)), ruleShiny(dv));
+        bool any = false, all = true;
+        for (auto x : c)
+        {
+            any |= ruleShiny(x);
+            all &= ruleShiny(x);
+        }
+        QCOMPARE(shinyStats(s), all);
+        if (ruleShiny(dv))
+        {
+            shiny++;
+        }
+        else if (any)
+        {
+            twins.insert(static_cast<std::uint16_t>(dv));
+        }
+    }
+    QCOMPARE(shiny, 8);
+    // only Atk DV 15 is sure: the other 7 share their stats with one non-shiny DV
+    QCOMPARE(twins, (std::set<std::uint16_t> { 0x2aab, 0x2bbb, 0x6aab, 0x8bbb, 0xaaab, 0xabbb, 0xeaab }));
+    const std::array<std::array<int, 6>, 8> SHINY = { { { 100, 66, 71, 71, 71, 71 },
+                                                        { 104, 66, 71, 71, 71, 71 },
+                                                        { 100, 68, 71, 71, 71, 71 },
+                                                        { 104, 69, 71, 71, 71, 71 },
+                                                        { 100, 71, 71, 71, 71, 71 },
+                                                        { 104, 71, 71, 71, 71, 71 },
+                                                        { 100, 73, 71, 71, 71, 71 },
+                                                        { 104, 74, 71, 71, 71, 71 } } }; // Atk DV 2 3 6 7 10 11 14 15
+    for (std::size_t i = 0; i < SHINY.size(); i++)
+    {
+        QCOMPARE(shinyStats(SHINY[i]), i + 1 == SHINY.size());
+        QVERIFY(!impossibleStats(SHINY[i]));
+    }
+    QVERIFY(!shinyStats({ 106, 65, 72, 69, 69, 69 })); // a calibration Celebi (Victor's FR round 2)
 }
