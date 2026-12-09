@@ -95,12 +95,25 @@ jobs:
         if: matrix.platform-name == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      # PokeFinderPlus: the Gen 2 Celebi tables are not in the repo. Download the zip pinned in .github/celebi-tables.env,
+      # check its SHA-256 and unpack it; CMake copies the tables into the app (POKEFINDERPLUS_CELEBI_TABLES) and the
+      # pack tests read them (POKEFINDERPLUS_GEN2_PACK, not on Windows).
+      - name: Download the Celebi tables
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          eval "$(tr -d '\r' < .github/celebi-tables.env)" # CRLF on a Windows checkout
+          gh release download "$CELEBI_TABLES_TAG" --repo "$CELEBI_TABLES_REPO" --pattern "$CELEBI_TABLES_ASSET" --dir celebi-download
+          python .github/celebi_tables.py unpack "celebi-download/$CELEBI_TABLES_ASSET" "$CELEBI_TABLES_SHA256" celebi-tables
+
       - name: Configure CMake
         shell: bash
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DTEST=ON \
+            -DPOKEFINDERPLUS_CELEBI_TABLES="$CELEBI_TABLES_DIR" \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             ${{ matrix.platform-name == 'macOS' && '-DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"' || '' }}
@@ -131,6 +144,7 @@ jobs:
         run: |
           New-Item -ItemType Directory PokeFinderPlus, PokeFinderPlus/platforms, PokeFinderPlus/styles | Out-Null
           Move-Item build/PokeFinder.exe PokeFinderPlus/PokeFinderPlus.exe
+          Copy-Item -Recurse build/celebi PokeFinderPlus/celebi
           windeployqt --release --no-translations --no-plugins --no-opengl-sw --no-system-d3d-compiler PokeFinderPlus/PokeFinderPlus.exe
           Remove-Item PokeFinderPlus/vc_redist*.exe -ErrorAction SilentlyContinue
           Copy-Item "$env:QT_ROOT_DIR/plugins/platforms/qwindows.dll" PokeFinderPlus/platforms/
@@ -186,12 +200,17 @@ jobs:
             --icon-filename io.github.admiral_fish.pokefinder
           mkdir -p AppDir/usr/share/metainfo
           cp Form/io.github.admiral_fish.pokefinder.appdata.xml AppDir/usr/share/metainfo/
+          cp -R build/celebi AppDir/usr/bin/celebi # PokeFinderPlus: the Celebi tables beside the executable
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage
           mv PokéFinder-x86_64.AppImage PokeFinderPlus-x86_64.AppImage
 
           mkdir dist
-          tar czf dist/PokeFinderPlus-linux.tar.gz -C ./build/ PokeFinder
+          tar czf dist/PokeFinderPlus-linux.tar.gz -C ./build/ PokeFinder celebi
           tar czf dist/PokeFinderPlus-linux-AppImage.tar.gz PokeFinderPlus-x86_64.AppImage
+
+          # PokeFinderPlus: the AppImage really holds the tables
+          ./PokeFinderPlus-x86_64.AppImage --appimage-extract >/dev/null
+          python .github/celebi_tables.py check squashfs-root/usr/bin
 
       # PokeFinderPlus: ad-hoc signature so Apple Silicon Macs accept the bundle after macdeployqt changed it;
       # ditto keeps the bundle's symlinks, which a plain zip would break.
@@ -204,6 +223,11 @@ jobs:
           codesign --force --deep --sign - PokeFinderPlus.app
           mkdir dist
           ditto -c -k --sequesterRsrc --keepParent PokeFinderPlus.app dist/PokeFinderPlus-macos.zip
+
+      # PokeFinderPlus: a release without the Celebi tables fails here (the AppImage is checked in its own step)
+      - name: Check the packages hold the Celebi tables
+        shell: bash
+        run: python .github/celebi_tables.py check $(ls dist/*.zip dist/PokeFinderPlus-linux.tar.gz 2>/dev/null)
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v6
