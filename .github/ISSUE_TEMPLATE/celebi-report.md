@@ -1,18 +1,23 @@
 ---
 name: Gen 2 Celebi report
-about: A problem or a result with Gen 2 → Celebi (Crystal VC)
+about: A problem or a result with Gen 2 → Celebi (Crystal VC), shiny or not
 title: "[Celebi] "
 labels: gen2-celebi
 ---
 
-**What happened** (one or two sentences: what the tool said, what you expected)
+**What happened** (one or two sentences: shiny or not, what the window said, what you expected)
 
-**Language of your title:** FR / DE / IT / ES / EN
+**Language of your game:** FR / DE / IT / ES / EN
 
-**Game files you used:** decrypted CIA / ROM + patch / cartridge dump
+**Roaming beasts at the save:** Raikou and Entei / Entei / Raikou / None
 
-**Your session:** in the Celebi window, Setup → *Export for a report*, then attach the `.json` file here. It holds your options, attempts and the tool's results; no game files and no file paths.
+**Versions:** PokeFinderPlus … / PokeTimerPlus …
 
-**Anything unusual** (another console's save, a save edited with PKHeX, a re-save, timer changes you made yourself)
+**Your night:** a screenshot of the Celebi window with the night's table (every attempt, with the Next box).
 
-Please don't attach ROMs, CIAs, patch files or saves.
+**Console:** 3DS / 3DS XL / 2DS / New 3DS / New 3DS XL / New 2DS XL
+
+**Anything unusual** (a re-save, a second night, timer changes you made yourself, a save edited with PKHeX, a save from
+another console)
+
+Please don't attach ROMs, CIAs or saves.
