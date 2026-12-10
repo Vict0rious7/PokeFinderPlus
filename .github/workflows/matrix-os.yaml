@@ -73,6 +73,8 @@ jobs:
 
       - name: Install Build System Dependencies (macOS)
         if: matrix.platform-name == 'macOS'
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: 1 # PokeFinderPlus: never rebuild a dependency (no Intel bottles since 2026-09)
         run: brew install ninja
 
       - name: Install Qt
@@ -90,6 +92,9 @@ jobs:
           restore-keys: |
             ccache-${{ matrix.cache-key }}-master-
             ccache-${{ matrix.cache-key }}-
+          # PokeFinderPlus: on macOS, ccache's own release binary (checksum pinned in the action), not Homebrew: Homebrew no
+          # longer builds Intel bottles, so a new ccache formula was built from source with llvm and hit the 6 h limit
+          install: ${{ matrix.platform-name == 'macOS' && 'binary' || 'detect' }}
 
       - name: Configure Developer Command Prompt (Windows)
         if: matrix.platform-name == 'Windows'
