@@ -196,7 +196,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     gapRow->setContentsMargins(0, 0, 0, 0);
     gap = spin(6, SeedSearcher6::MAX_FRAME, 1200);
     gap->setObjectName("spinBoxGap");
-    tolerance = spin(0, 500, 8);
+    tolerance = spin(0, 500, 20); // boot 2 (2026-12-11): the true gap was 1200 - 5, i.e. 16 below 1200 + 11
     tolerance->setObjectName("spinBoxTolerance");
     // Gap in timer frames between the two revivals; the first revival's draws come on top
     gapRow->addWidget(new QLabel(tr("Frame 1 +")));
