@@ -26,6 +26,8 @@
 #include <Core/Parents/Searchers/SearcherBase.hpp>
 #include <array>
 
+class StaticTemplate6;
+
 /**
  * @brief One initial seed found from IVs
  *
@@ -37,6 +39,30 @@ struct SeedResult6
     u32 seed;
     u32 frame1;
     u32 frame2; ///< 0 in a quick search (one Pokemon)
+    u8 nature1 = 255; ///< Natures from the Gen 6 Static generator when a full search has a Pokemon, else 255
+    u8 nature2 = 255;
+};
+
+/**
+ * @brief Settings of a full search: IV ranges, frame 2 as a window or as a gap after frame 1, nature/ability filter
+ */
+struct FullSearch6
+{
+    std::array<u8, 6> min1 { };
+    std::array<u8, 6> max1 { };
+    std::pair<u32, u32> frame1 { };
+    std::array<u8, 6> min2 { };
+    std::array<u8, 6> max2 { };
+    std::pair<u32, u32> frame2 { }; ///< Inclusive window, starting at least 6 frames after frame1's end (window mode)
+    bool gap = false; ///< Frame 2 = frame 1 + gapFrames +- tolerance instead of the frame2 window
+    u32 gapFrames = 0; ///< In MT outputs: timer frames + SeedSearcher6::FOSSIL_DRAWS
+    u32 tolerance = 0;
+    const StaticTemplate6 *pokemon = nullptr; ///< Template for natures and the filter below (nullptr: neither)
+    u8 nature1 = 255; ///< 255 = any
+    u8 nature2 = 255;
+    u8 ability1 = 255; ///< 0 or 1 (generator ability index), 255 = any
+    u8 ability2 = 255;
+    std::pair<u32, u32> seedHigh { 0, 0x10000 }; ///< Range of the seed's upper 16 bits, right-open
 };
 
 /**
@@ -49,8 +75,12 @@ struct SeedResult6
 class SeedSearcher6 : public SearcherBase<SeedResult6>
 {
 public:
-    /// Largest frame accepted (as in poke6-seed-finder)
-    static constexpr u32 MAX_FRAME = 3000;
+    /// Largest frame accepted (poke6-seed-finder: 3000)
+    static constexpr u32 MAX_FRAME = 6000; // PokeFinderPlus
+
+    /// MT outputs one Gen 6 gift/fossil generation draws (Static generator, always-synced template): EC, PID, 6 IVs, ability,
+    /// nature, gender. Two revivals T timer frames apart are T + FOSSIL_DRAWS frames apart here.
+    static constexpr u32 FOSSIL_DRAWS = 11;
 
     SeedSearcher6() = default;
 
@@ -70,6 +100,18 @@ public:
                          std::pair<u32, u32> frame2, std::pair<u32, u32> seedHigh = { 0, 0x10000 });
 
     /**
+     * @brief Starts a full search with IV ranges, an optional frame gap and an optional nature/ability filter
+     *
+     * Every pair of matching frames is a row (several per seed are possible with ranges).
+     *
+     * @param threads Number of threads
+     * @param settings Search settings
+     *
+     * @return false if the settings are invalid
+     */
+    bool startFullSearch(int threads, const FullSearch6 &settings);
+
+    /**
      * @brief Starts a quick search of \p count seeds from \p baseSeed
      *
      * @param threads Number of threads
@@ -85,7 +127,7 @@ public:
                           std::pair<u32, u32> frame);
 
 private:
-    void fullSearch(u32 ivs1, std::pair<u32, u32> frame1, u32 ivs2, std::pair<u32, u32> frame2, std::pair<u32, u32> seedHigh);
+    void fullSearch(FullSearch6 settings);
 
     void quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin, std::array<u8, 6> ivMax, std::pair<u32, u32> frame);
 };

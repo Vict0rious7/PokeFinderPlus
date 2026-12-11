@@ -21,8 +21,15 @@
  */
 
 #include "SeedSearcher6.hpp"
+#include <Core/Enum/Lead.hpp>
+#include <Core/Gen6/Generators/StaticGenerator6.hpp>
+#include <Core/Gen6/States/State6.hpp>
 #include <algorithm>
 #include <memory>
+#if defined(__aarch64__) || defined(_M_ARM64)
+#include <arm_neon.h>
+#define SEEDSEARCHER6_NEON // PokeFinderPlus
+#endif
 #include <vector>
 
 namespace
@@ -82,6 +89,17 @@ namespace
             index += count;
         }
 
+        /// Output \p i >> 27 (an IV) of lane \p l; output i must be reserved
+        u32 ivAt(int i, int l) const // PokeFinderPlus
+        {
+            u32 y = state[N + i][l];
+            y ^= y >> 11;
+            y ^= (y << 7) & 0x9d2c5680;
+            y ^= (y << 15) & 0xefc60000;
+            y ^= y >> 18;
+            return y >> 27;
+        }
+
         /// Next output >> 27 (an IV), for all lanes
         void nextIV(u32 *out)
         {
@@ -98,71 +116,225 @@ namespace
         }
     };
 
-    u32 encode(const std::array<u8, 6> &ivs)
+    // PokeFinderPlus: IV ranges for the full search
+    struct Ranges
     {
-        return (ivs[0] << 25) | (ivs[1] << 20) | (ivs[2] << 15) | (ivs[3] << 10) | (ivs[4] << 5) | ivs[5];
+        u32 min[6];
+        u32 width[6];
+        alignas(16) u8 table[32]; ///< Bit k of table[iv] set if iv fits IV k's range
+
+        Ranges(const std::array<u8, 6> &low, const std::array<u8, 6> &high)
+        {
+            for (int k = 0; k < 6; k++)
+            {
+                min[k] = low[k];
+                width[k] = high[k] - low[k];
+            }
+            for (u32 iv = 0; iv < 32; iv++)
+            {
+                table[iv] = 0;
+                for (int k = 0; k < 6; k++)
+                {
+                    table[iv] |= static_cast<u8>(iv - min[k] <= width[k]) << k;
+                }
+            }
+        }
+
+        bool fits(const MultiMT &mt, u32 frame, int l) const
+        {
+            for (int k = 0; k < 6; k++)
+            {
+                if (mt.ivAt(PRE_ADVANCE + frame + k, l) - min[k] > width[k])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    };
+
+    /**
+     * @brief Slides over frames [begin, end] (inclusive) with Shift-And: bit k of a lane's state = outputs p - k .. p fit IVs 0 .. k
+     *
+     * Advances end + 6 - begin outputs. With \p Record, every matching frame goes to \p found; returns whether any lane matched.
+     */
+    template <bool Record>
+    bool scan(MultiMT &mt, const Ranges &ranges, u32 begin, u32 end, std::array<std::vector<u32>, LANES> *found)
+    {
+#ifdef SEEDSEARCHER6_NEON
+        // 8 lanes as bytes: one table lookup gives the 6 range bits of each lane's IV
+        const uint8x16x2_t table = { vld1q_u8(ranges.table), vld1q_u8(ranges.table + 16) };
+        const uint32x4_t c1 = vdupq_n_u32(0x9d2c5680);
+        const uint32x4_t c2 = vdupq_n_u32(0xefc60000);
+        const uint8x8_t one = vdup_n_u8(1);
+        const uint8x8_t done = vdup_n_u8(0x20);
+        uint8x8_t d = vdup_n_u8(0);
+        uint8x8_t any = vdup_n_u8(0);
+        for (u32 p = begin; p <= end + 5; p++)
+        {
+            const u32 *x = mt.state[N + mt.index++];
+            uint32x4_t a = vld1q_u32(x);
+            uint32x4_t b = vld1q_u32(x + 4);
+            // Tempering without the last step (y ^= y >> 18 leaves the top 5 bits as they are)
+            a = veorq_u32(a, vshrq_n_u32(a, 11));
+            b = veorq_u32(b, vshrq_n_u32(b, 11));
+            a = veorq_u32(a, vandq_u32(vshlq_n_u32(a, 7), c1));
+            b = veorq_u32(b, vandq_u32(vshlq_n_u32(b, 7), c1));
+            a = veorq_u32(a, vandq_u32(vshlq_n_u32(a, 15), c2));
+            b = veorq_u32(b, vandq_u32(vshlq_n_u32(b, 15), c2));
+            uint8x8_t iv = vmovn_u16(vcombine_u16(vmovn_u32(vshrq_n_u32(a, 27)), vmovn_u32(vshrq_n_u32(b, 27))));
+            d = vand_u8(vorr_u8(vshl_n_u8(d, 1), one), vqtbl2_u8(table, iv));
+            if constexpr (Record)
+            {
+                uint8x8_t hit = vand_u8(d, done);
+                if (vget_lane_u64(vreinterpret_u64_u8(hit), 0) != 0)
+                {
+                    u8 lanes[LANES];
+                    vst1_u8(lanes, hit);
+                    for (int l = 0; l < LANES; l++)
+                    {
+                        if (lanes[l])
+                        {
+                            (*found)[l].emplace_back(p - 5);
+                        }
+                    }
+                }
+            }
+            any = vorr_u8(any, d);
+        }
+        return vget_lane_u64(vreinterpret_u64_u8(vand_u8(any, done)), 0) != 0;
+#else
+        u32 d[LANES] = { };
+        u32 iv[LANES];
+        u32 any = 0;
+        for (u32 p = begin; p <= end + 5; p++)
+        {
+            mt.nextIV(iv);
+            u32 m[LANES] = { };
+            for (int k = 0; k < 6; k++)
+            {
+                u32 min = ranges.min[k];
+                u32 width = ranges.width[k];
+                for (int l = 0; l < LANES; l++)
+                {
+                    m[l] |= static_cast<u32>(iv[l] - min <= width) << k;
+                }
+            }
+            u32 hit = 0;
+            for (int l = 0; l < LANES; l++)
+            {
+                d[l] = ((d[l] << 1) | 1) & m[l];
+                hit |= d[l] & 0x20;
+            }
+            if constexpr (Record)
+            {
+                if (hit != 0)
+                {
+                    for (int l = 0; l < LANES; l++)
+                    {
+                        if (d[l] & 0x20)
+                        {
+                            (*found)[l].emplace_back(p - 5);
+                        }
+                    }
+                }
+            }
+            any |= hit;
+        }
+        return any != 0;
+#endif
     }
 
     /**
-     * @brief Slides a 6-IV window over frames [begin, end] (inclusive) for each lane; found[l] = last matching frame + 1, or 0
+     * @brief Every frame in [begin, end] (inclusive) whose 6 IVs fit \p ranges, per lane
      *
-     * Advances end + 6 - begin outputs.
+     * Advances end + 6 - begin outputs. Returns whether any lane matched. Matches are rare: a fast pass first, then a recording one.
      */
-    void findFrame(MultiMT &mt, u32 ivs, u32 begin, u32 end, u32 *found)
+    bool findFrames(MultiMT &mt, const Ranges &ranges, u32 begin, u32 end, std::array<std::vector<u32>, LANES> &found)
     {
-        u32 window[LANES];
-        u32 iv[LANES];
-        for (int l = 0; l < LANES; l++)
+        int start = mt.index;
+        if (!scan<false>(mt, ranges, begin, end, nullptr))
         {
-            window[l] = 0;
-            found[l] = 0;
+            return false;
         }
-        for (int k = 0; k < 5; k++)
-        {
-            mt.nextIV(iv);
-            for (int l = 0; l < LANES; l++)
-            {
-                window[l] = (window[l] << 5) | iv[l];
-            }
-        }
-        for (u32 frame = begin; frame <= end; frame++)
-        {
-            mt.nextIV(iv);
-            for (int l = 0; l < LANES; l++)
-            {
-                window[l] = ((window[l] & 0x1ffffff) << 5) | iv[l];
-                found[l] = window[l] == ivs ? frame + 1 : found[l];
-            }
-        }
+        mt.index = start;
+        scan<true>(mt, ranges, begin, end, &found);
+        return true;
+    }
+
+    /// Generator advance whose IVs are the seed finder's frame \p frame (MT outputs 63 + frame ..)
+    u32 advanceOf(const StaticTemplate6 &pokemon, u32 frame)
+    {
+        // Static generator: advance n draws its EC at output n + 1, + 60 without always sync; one PID roll
+        return frame + PRE_ADVANCE - 3 - (pokemon.getAlwaysSync() ? 0 : 60);
+    }
+
+    /// Nature and ability of the Pokemon generated at \p frame, from the Gen 6 Static generator
+    std::pair<u8, u8> generate(const StaticTemplate6 &pokemon, u32 seed, u32 frame)
+    {
+        static const Profile6 profile("", pokemon.getVersion(), 0, 0, false);
+        std::array<u8, 6> min { };
+        std::array<u8, 6> max;
+        max.fill(31);
+        std::array<bool, 25> natures;
+        natures.fill(true);
+        std::array<bool, 16> powers;
+        powers.fill(true);
+        StateFilter filter(255, 255, 255, 0, 255, 0, 255, 0, 255, true, min, max, natures, powers);
+        StaticGenerator6 generator(advanceOf(pokemon, frame), 0, 0, Lead::None, false, pokemon, profile, filter);
+        auto states = generator.generate(seed);
+        return { states.front().getNature(), states.front().getAbility() };
     }
 }
 
 bool SeedSearcher6::startFullSearch(int threads, const std::array<u8, 6> &ivs1, std::pair<u32, u32> frame1, const std::array<u8, 6> &ivs2,
                                     std::pair<u32, u32> frame2, std::pair<u32, u32> seedHigh)
 {
+    FullSearch6 settings;
+    settings.min1 = settings.max1 = ivs1;
+    settings.frame1 = frame1;
+    settings.min2 = settings.max2 = ivs2;
+    settings.frame2 = frame2;
+    settings.seedHigh = seedHigh;
+    return startFullSearch(threads, settings);
+}
+
+bool SeedSearcher6::startFullSearch(int threads, const FullSearch6 &settings)
+{
     for (int i = 0; i < 6; i++)
     {
-        if (ivs1[i] > 31 || ivs2[i] > 31)
+        if (settings.min1[i] > settings.max1[i] || settings.max1[i] > 31 || settings.min2[i] > settings.max2[i] || settings.max2[i] > 31)
         {
             return false;
         }
     }
-    if (frame1.first > frame1.second || frame1.second + 6 > frame2.first || frame2.first > frame2.second || frame2.second > MAX_FRAME
-        || seedHigh.first >= seedHigh.second || seedHigh.second > 0x10000)
+    const auto &frame1 = settings.frame1;
+    const auto &frame2 = settings.frame2;
+    if (frame1.first > frame1.second || settings.seedHigh.first >= settings.seedHigh.second || settings.seedHigh.second > 0x10000)
+    {
+        return false;
+    }
+    if (settings.gap)
+    {
+        // Frame 2 at least 6 after frame 1 (no shared IV), and within MAX_FRAME
+        if (settings.gapFrames < settings.tolerance + 6 || frame1.second + settings.gapFrames + settings.tolerance > MAX_FRAME)
+        {
+            return false;
+        }
+    }
+    else if (frame1.second + 6 > frame2.first || frame2.first > frame2.second || frame2.second > MAX_FRAME)
     {
         return false;
     }
 
-    setMaxProgress(seedHigh.second - seedHigh.first);
-    index = seedHigh.first;
-    u32 encoded1 = encode(ivs1);
-    u32 encoded2 = encode(ivs2);
+    setMaxProgress(settings.seedHigh.second - settings.seedHigh.first);
+    index = settings.seedHigh.first;
     threads = std::max(1, threads);
     activeThreads.store(threads);
     for (int i = 0; i < threads; i++)
     {
         threadContainer.emplace_back([=, this] {
-            fullSearch(encoded1, frame1, encoded2, frame2, seedHigh);
+            fullSearch(settings);
             activeThreads.fetch_sub(1);
         });
     }
@@ -199,12 +371,17 @@ bool SeedSearcher6::startQuickSearch(int threads, u32 baseSeed, u32 count, const
     return true;
 }
 
-void SeedSearcher6::fullSearch(u32 ivs1, std::pair<u32, u32> frame1, u32 ivs2, std::pair<u32, u32> frame2, std::pair<u32, u32> seedHigh)
+void SeedSearcher6::fullSearch(FullSearch6 settings)
 {
     auto mt = std::make_unique<MultiMT>();
-    u32 found1[LANES];
-    u32 found2[LANES];
-    for (u64 high = index.fetch_add(1); high < seedHigh.second; high = index.fetch_add(1))
+    const Ranges ranges1(settings.min1, settings.max1);
+    const Ranges ranges2(settings.min2, settings.max2);
+    const auto frame1 = settings.frame1;
+    const auto frame2 = settings.frame2;
+    const u32 last = settings.gap ? frame1.second + settings.gapFrames + settings.tolerance : frame2.second;
+    std::array<std::vector<u32>, LANES> found1;
+    std::array<std::vector<u32>, LANES> found2;
+    for (u64 high = index.fetch_add(1); high < settings.seedHigh.second; high = index.fetch_add(1))
     {
         if (cancelled.load(std::memory_order_relaxed))
         {
@@ -219,28 +396,68 @@ void SeedSearcher6::fullSearch(u32 ivs1, std::pair<u32, u32> frame1, u32 ivs2, s
             mt->init(seed);
             mt->reserve(PRE_ADVANCE + frame1.second + 6);
             mt->discard(PRE_ADVANCE + frame1.first);
-            findFrame(*mt, ivs1, frame1.first, frame1.second, found1);
-
-            bool any = false;
-            for (int l = 0; l < LANES; l++)
+            for (auto &frames : found1)
             {
-                any |= found1[l] != 0;
+                frames.clear();
             }
-            if (!any)
+            if (!findFrames(*mt, ranges1, frame1.first, frame1.second, found1))
             {
                 continue;
             }
 
-            mt->reserve(PRE_ADVANCE + frame2.second + 6);
-            mt->discard(frame2.first - frame1.second - 6);
-            findFrame(*mt, ivs2, frame2.first, frame2.second, found2);
-            for (int l = 0; l < LANES; l++)
+            mt->reserve(PRE_ADVANCE + last + 6);
+            if (settings.gap)
             {
-                if (found1[l] != 0 && found2[l] != 0)
+                // Frame 2 only around frame 1 + gap, for each frame 1 (scalar: frame 1 matches are rare)
+                for (int l = 0; l < LANES; l++)
                 {
-                    hits.emplace_back(SeedResult6 { seed + l, found1[l] - 1, found2[l] - 1 });
+                    for (u32 f1 : found1[l])
+                    {
+                        u32 center = f1 + settings.gapFrames;
+                        for (u32 f2 = center - settings.tolerance; f2 <= center + settings.tolerance; f2++)
+                        {
+                            if (ranges2.fits(*mt, f2, l))
+                            {
+                                hits.emplace_back(SeedResult6 { seed + l, f1, f2 });
+                            }
+                        }
+                    }
                 }
             }
+            else
+            {
+                for (auto &frames : found2)
+                {
+                    frames.clear();
+                }
+                mt->discard(frame2.first - frame1.second - 6);
+                if (findFrames(*mt, ranges2, frame2.first, frame2.second, found2))
+                {
+                    for (int l = 0; l < LANES; l++)
+                    {
+                        for (u32 f1 : found1[l])
+                        {
+                            for (u32 f2 : found2[l])
+                            {
+                                hits.emplace_back(SeedResult6 { seed + l, f1, f2 });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (settings.pokemon && !hits.empty())
+        {
+            // Natures (and abilities) from the Static generator; drop the hits that don't fit the filter
+            std::erase_if(hits, [&settings](SeedResult6 &hit) {
+                auto [nature1, ability1] = generate(*settings.pokemon, hit.seed, hit.frame1);
+                auto [nature2, ability2] = generate(*settings.pokemon, hit.seed, hit.frame2);
+                hit.nature1 = nature1;
+                hit.nature2 = nature2;
+                return (settings.nature1 < 25 && nature1 != settings.nature1) || (settings.nature2 < 25 && nature2 != settings.nature2)
+                    || (settings.ability1 < 2 && ability1 != settings.ability1) || (settings.ability2 < 2 && ability2 != settings.ability2);
+            });
         }
 
         if (!hits.empty())
@@ -279,7 +496,7 @@ void SeedSearcher6::quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin
             {
                 mt->nextIV(window[k]);
             }
-            u32 found[LANES] = {};
+            u32 found[LANES] = { };
             int start = 0;
             for (u32 f = frame.first; f <= frame.second; f++)
             {

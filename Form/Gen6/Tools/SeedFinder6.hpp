@@ -56,12 +56,24 @@ private:
     QRadioButton *quick;
     QStackedWidget *pages;
 
-    std::array<QSpinBox *, 6> ivs1;
-    std::array<QSpinBox *, 6> ivs2;
+    // PokeFinderPlus: IV ranges, frame 2 as a gap, nature/ability filter
+    QComboBox *pokemon;
+    std::array<QSpinBox *, 6> ivs1Min;
+    std::array<QSpinBox *, 6> ivs1Max;
+    std::array<QSpinBox *, 6> ivs2Min;
+    std::array<QSpinBox *, 6> ivs2Max;
+    QComboBox *nature1;
+    QComboBox *nature2;
+    QComboBox *ability1;
+    QComboBox *ability2;
     QSpinBox *frame1Min;
     QSpinBox *frame1Max;
+    QComboBox *frame2Mode;
+    QStackedWidget *frame2Pages;
     QSpinBox *frame2Min;
     QSpinBox *frame2Max;
+    QSpinBox *gap;
+    QSpinBox *tolerance;
 
     TextBox *baseSeed;
     std::array<QSpinBox *, 6> ivMin;
@@ -79,6 +91,9 @@ private:
 
 private slots:
     void gameChanged(int index);
+
+    /// Fills the ability boxes with the fossil's abilities
+    void pokemonChanged(int index);
 
     void startSearch();
 

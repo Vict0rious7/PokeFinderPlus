@@ -22,7 +22,11 @@
 
 #include "SeedFinder6.hpp"
 #include <Core/Enum/Game.hpp>
+#include <Core/Gen6/Encounters6.hpp>
 #include <Core/Gen6/Searchers/SeedSearcher6.hpp>
+#include <Core/Gen6/StaticTemplate6.hpp>
+#include <Core/Parents/PersonalInfo.hpp>
+#include <Core/Util/Translator.hpp>
 #include <Form/Controls/TableView.hpp>
 #include <Form/Controls/TextBox.hpp>
 #include <Form/Util/IVCalculator.hpp>
@@ -47,8 +51,21 @@
 
 namespace
 {
-    const QStringList statNames
-        = { QObject::tr("HP"), QObject::tr("Atk"), QObject::tr("Def"), QObject::tr("SpA"), QObject::tr("SpD"), QObject::tr("Spe") };
+    QStringList statNames() // PokeFinderPlus: translated when called
+    {
+        return { QObject::tr("HP"), QObject::tr("Atk"), QObject::tr("Def"), QObject::tr("SpA"), QObject::tr("SpD"), QObject::tr("Spe") };
+    }
+
+    /// Fossils category of the Static encounters (PokeFinderPlus)
+    Game fossilGame(int index)
+    {
+        return index == 0 ? Game::X : Game::OR;
+    }
+
+    int fossilCategory(int index)
+    {
+        return index == 0 ? 4 : 8;
+    }
 
     QSpinBox *spin(int min, int max, int value)
     {
@@ -66,7 +83,7 @@ namespace
         grid->setContentsMargins(0, 0, 0, 0);
         for (int i = 0; i < 6; i++)
         {
-            grid->addWidget(new QLabel(statNames[i]), 0, i, Qt::AlignHCenter);
+            grid->addWidget(new QLabel(statNames()[i]), 0, i, Qt::AlignHCenter);
             boxes[i] = spin(0, 31, value);
             boxes[i]->setObjectName(QString("%1%2").arg(name).arg(i));
             grid->addWidget(boxes[i], 1, i);
@@ -133,14 +150,62 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
 
     pages = new QStackedWidget;
 
-    auto *fullPage = new QGroupBox(tr("Pokemon received right after boot (exact IVs)"));
+    // PokeFinderPlus: IV ranges (IV Calculator), nature/ability filter, frame 2 as a window or as a gap after frame 1
+    auto *fullPage = new QGroupBox(tr("Pokemon received right after boot"));
     auto *fullForm = new QFormLayout(fullPage);
+    pokemon = new QComboBox;
+    pokemon->setObjectName("comboBoxPokemon");
+    fullForm->addRow(tr("Pokemon"), pokemon);
+    auto natureAbility = [this](QComboBox *&nature, QComboBox *&ability, const QString &name) {
+        auto *widget = new QWidget;
+        auto *row = new QHBoxLayout(widget);
+        row->setContentsMargins(0, 0, 0, 0);
+        nature = new QComboBox;
+        nature->setObjectName("comboBoxNature" + name);
+        nature->addItem(tr("Any"), 255);
+        for (u8 i = 0; i < 25; i++)
+        {
+            nature->addItem(QString::fromStdString(Translator::getNature(i)), i);
+        }
+        ability = new QComboBox;
+        ability->setObjectName("comboBoxAbility" + name);
+        row->addWidget(new QLabel(tr("Nature")));
+        row->addWidget(nature);
+        row->addWidget(new QLabel(tr("Ability")));
+        row->addWidget(ability);
+        row->addStretch();
+        return widget;
+    };
     QPushButton *calculator1;
-    fullForm->addRow(tr("Pokemon 1 IVs"), ivRow(ivs1, 0, "spinBoxIV1_", &calculator1));
+    fullForm->addRow(tr("Pokemon 1 Min IVs"), ivRow(ivs1Min, 0, "spinBoxIV1Min", &calculator1));
+    fullForm->addRow(tr("Pokemon 1 Max IVs"), ivRow(ivs1Max, 31, "spinBoxIV1Max"));
+    fullForm->addRow(tr("Pokemon 1"), natureAbility(nature1, ability1, "1"));
     fullForm->addRow(tr("Pokemon 1 frames"), range(frame1Min, frame1Max));
     QPushButton *calculator2;
-    fullForm->addRow(tr("Pokemon 2 IVs"), ivRow(ivs2, 0, "spinBoxIV2_", &calculator2));
-    fullForm->addRow(tr("Pokemon 2 frames"), range(frame2Min, frame2Max));
+    fullForm->addRow(tr("Pokemon 2 Min IVs"), ivRow(ivs2Min, 0, "spinBoxIV2Min", &calculator2));
+    fullForm->addRow(tr("Pokemon 2 Max IVs"), ivRow(ivs2Max, 31, "spinBoxIV2Max"));
+    fullForm->addRow(tr("Pokemon 2"), natureAbility(nature2, ability2, "2"));
+    frame2Mode = new QComboBox;
+    frame2Mode->setObjectName("comboBoxFrame2Mode");
+    frame2Mode->addItems({ tr("Frames"), tr("Gap after Pokemon 1") });
+    fullForm->addRow(tr("Pokemon 2 frames"), frame2Mode);
+    frame2Pages = new QStackedWidget;
+    frame2Pages->addWidget(range(frame2Min, frame2Max));
+    auto *gapWidget = new QWidget;
+    auto *gapRow = new QHBoxLayout(gapWidget);
+    gapRow->setContentsMargins(0, 0, 0, 0);
+    gap = spin(6, SeedSearcher6::MAX_FRAME, 1200);
+    gap->setObjectName("spinBoxGap");
+    tolerance = spin(0, 500, 8);
+    tolerance->setObjectName("spinBoxTolerance");
+    // Gap in timer frames between the two revivals; the first revival's draws come on top
+    gapRow->addWidget(new QLabel(tr("Frame 1 +")));
+    gapRow->addWidget(gap);
+    gapRow->addWidget(new QLabel(QString("+ %1 ±").arg(SeedSearcher6::FOSSIL_DRAWS)));
+    gapRow->addWidget(tolerance);
+    gapRow->addStretch();
+    frame2Pages->addWidget(gapWidget);
+    fullForm->addRow(QString(), frame2Pages);
     pages->addWidget(fullPage);
 
     auto *quickPage = new QGroupBox(tr("One Pokemon after a later boot"));
@@ -181,15 +246,17 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
 
     auto *note
         = new QLabel(tr("Method of retailrng's XY/ORAS guide: save in front of a gift (fossils), soft reset, start a count-up timer on the "
-                        "title screen, receive two Pokemon and find their exact IVs. Frames as in poke6-seed-finder."));
+                        "title screen, receive two Pokemon and find their IVs. Frames as in poke6-seed-finder.")); // PokeFinderPlus
     note->setWordWrap(true);
     layout->addWidget(note);
 
     connect(game, &QComboBox::currentIndexChanged, this, &SeedFinder6::gameChanged);
     connect(full, &QRadioButton::toggled, this, [this](bool checked) { pages->setCurrentIndex(checked ? 0 : 1); });
     connect(search, &QPushButton::clicked, this, &SeedFinder6::startSearch);
-    connect(calculator1, &QPushButton::clicked, this, [this] { openCalculator(&ivs1, nullptr); });
-    connect(calculator2, &QPushButton::clicked, this, [this] { openCalculator(&ivs2, nullptr); });
+    connect(calculator1, &QPushButton::clicked, this, [this] { openCalculator(&ivs1Min, &ivs1Max); });
+    connect(calculator2, &QPushButton::clicked, this, [this] { openCalculator(&ivs2Min, &ivs2Max); });
+    connect(pokemon, &QComboBox::currentIndexChanged, this, &SeedFinder6::pokemonChanged);
+    connect(frame2Mode, &QComboBox::currentIndexChanged, frame2Pages, &QStackedWidget::setCurrentIndex);
     connect(calculatorQuick, &QPushButton::clicked, this, [this] { openCalculator(&ivMin, &ivMax); });
 
     QSettings setting;
@@ -217,12 +284,43 @@ void SeedFinder6::gameChanged(int index)
 {
     // retailrng's ranges (Basic Shiny Manip): XY 750-900 then 1500-1900, ORAS 600-800 then 1500-1700
     bool xy = index == 0;
+    // PokeFinderPlus: the fossils of the game, Aerodactyl first
+    pokemon->clear();
+    int size = 0;
+    const StaticTemplate6 *fossils = Encounters6::getStaticEncounters(fossilGame(index), fossilCategory(index), &size);
+    for (int i = 0; i < size; i++)
+    {
+        pokemon->addItem(QString::fromStdString(Translator::getSpecie(fossils[i].getSpecie(), fossils[i].getForm())), i);
+        if (fossils[i].getSpecie() == 142)
+        {
+            pokemon->setCurrentIndex(i);
+        }
+    }
     frame1Min->setValue(xy ? 750 : 600);
     frame1Max->setValue(xy ? 900 : 800);
     frame2Min->setValue(1500);
     frame2Max->setValue(xy ? 1900 : 1700);
     quickMin->setValue(xy ? 750 : 600);
     quickMax->setValue(xy ? 900 : 800);
+}
+
+void SeedFinder6::pokemonChanged(int index)
+{
+    if (index < 0)
+    {
+        return;
+    }
+    const StaticTemplate6 *fossil = Encounters6::getStaticEncounter(fossilGame(game->currentIndex()), fossilCategory(game->currentIndex()),
+                                                                    pokemon->currentData().toInt());
+    for (QComboBox *ability : { ability1, ability2 })
+    {
+        ability->clear();
+        ability->addItem(tr("Any"), 255);
+        for (int i = 0; i < 2; i++)
+        {
+            ability->addItem(QString::fromStdString(Translator::getAbility(fossil->getInfo()->getAbility(i))), i);
+        }
+    }
 }
 
 void SeedFinder6::openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QSpinBox *, 6> *upper)
@@ -235,22 +333,13 @@ void SeedFinder6::openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QS
         {
             return; // some stat fits no IV: the calculator already says so, keep the boxes as they are
         }
-        bool unique = true;
         for (int i = 0; i < 6; i++)
         {
-            unique &= ivs[i].size() == 1;
             (*exact)[i]->setValue(ivs[i].front());
             if (upper)
             {
                 (*upper)[i]->setValue(ivs[i].back());
             }
-        }
-        if (!upper && !unique)
-        {
-            QMessageBox msg(QMessageBox::Information, tr("IVs not exact yet"),
-                            tr("Some stats still allow several IVs (the lowest is filled in). The full search needs exact IVs: level the "
-                               "Pokemon up (Rare Candy), add a row with the new stats and find the IVs again."));
-            msg.exec();
         }
     });
     calculator->show();
@@ -270,8 +359,24 @@ void SeedFinder6::startSearch()
     u32 base = baseSeed->getUInt();
     if (full->isChecked())
     {
-        ok = searcher->startFullSearch(threads, values(ivs1), { frame1Min->value(), frame1Max->value() }, values(ivs2),
-                                       { frame2Min->value(), frame2Max->value() });
+        // PokeFinderPlus: ranges, gap mode, nature/ability filter
+        FullSearch6 settings;
+        settings.min1 = values(ivs1Min);
+        settings.max1 = values(ivs1Max);
+        settings.frame1 = { frame1Min->value(), frame1Max->value() };
+        settings.min2 = values(ivs2Min);
+        settings.max2 = values(ivs2Max);
+        settings.frame2 = { frame2Min->value(), frame2Max->value() };
+        settings.gap = frame2Mode->currentIndex() == 1;
+        settings.gapFrames = gap->value() + SeedSearcher6::FOSSIL_DRAWS;
+        settings.tolerance = tolerance->value();
+        settings.pokemon = Encounters6::getStaticEncounter(fossilGame(game->currentIndex()), fossilCategory(game->currentIndex()),
+                                                           pokemon->currentData().toInt());
+        settings.nature1 = nature1->currentData().toUInt();
+        settings.nature2 = nature2->currentData().toUInt();
+        settings.ability1 = ability1->currentData().toUInt();
+        settings.ability2 = ability2->currentData().toUInt();
+        ok = searcher->startFullSearch(threads, settings);
     }
     else
     {
@@ -281,9 +386,9 @@ void SeedFinder6::startSearch()
     if (!ok)
     {
         delete searcher;
-        QMessageBox msg(
-            QMessageBox::Warning, tr("Invalid settings"),
-            tr("Check the ranges: minimum <= maximum, frames <= 3000, and Pokemon 2's frames start at least 6 after Pokemon 1's."));
+        QMessageBox msg(QMessageBox::Warning, tr("Invalid settings"),
+                        tr("Check the ranges: minimum <= maximum, frames <= %1, and Pokemon 2's frames start at least 6 after Pokemon 1's.")
+                            .arg(SeedSearcher6::MAX_FRAME)); // PokeFinderPlus
         msg.exec();
         return;
     }

@@ -20,6 +20,7 @@
  */
 
 #include "SeedModel6.hpp"
+#include <Core/Util/Translator.hpp>
 
 SeedModel6::SeedModel6(QObject *parent) : TableModel(parent)
 {
@@ -27,7 +28,7 @@ SeedModel6::SeedModel6(QObject *parent) : TableModel(parent)
 
 int SeedModel6::columnCount(const QModelIndex &parent) const
 {
-    return 3;
+    return quick ? 3 : 5; // PokeFinderPlus: natures of a full search
 }
 
 QVariant SeedModel6::data(const QModelIndex &index, int role) const
@@ -53,6 +54,10 @@ QVariant SeedModel6::data(const QModelIndex &index, int role) const
                     .arg(ms % 1000, 3, 10, QChar('0'));
             }
             return result.frame2;
+        case 3: // PokeFinderPlus
+            return result.nature1 < 25 ? QString::fromStdString(Translator::getNature(result.nature1)) : QString("-");
+        case 4:
+            return result.nature2 < 25 ? QString::fromStdString(Translator::getNature(result.nature2)) : QString("-");
         }
     }
     return QVariant();
@@ -70,6 +75,10 @@ QVariant SeedModel6::headerData(int section, Qt::Orientation orientation, int ro
             return quick ? tr("Frame") : tr("Frame 1");
         case 2:
             return quick ? tr("Time since base seed") : tr("Frame 2");
+        case 3: // PokeFinderPlus
+            return tr("Nature 1");
+        case 4:
+            return tr("Nature 2");
         }
     }
     return QVariant();
