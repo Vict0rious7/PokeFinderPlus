@@ -332,6 +332,64 @@ void SeedSearcher6Test::timerTarget()
     QCOMPARE(generator.generate(seed).front().getIVs(), fossil.getIVs());
 }
 
+void SeedSearcher6Test::beeps()
+{
+    // 2DS, X, 2026-12-12: Old Amber on beep 1800 gave frames 1120-1148 on boots 2-12
+    auto [first, last] = SeedSearcher6::beepFrames(1800);
+    QCOMPARE(first, 1090u);
+    QCOMPARE(last, 1190u);
+    for (u32 frame : { 1123u, 1143u, 1139u, 1141u, 1120u, 1146u, 1136u, 1148u, 1145u })
+    {
+        QVERIFY(frame >= first && frame <= last);
+    }
+    // Beeps 1800 and 3000: frame 2 = frame 1 + 1200 + 11 - 15 +- 5; boot 11 was 1197 apart, boot 2 1195
+    u32 gapFrames = 3000 - 1800 + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS;
+    for (u32 apart : { 1197u, 1195u })
+    {
+        QVERIFY(apart + 5 >= gapFrames && apart <= gapFrames + 5);
+    }
+
+    // A full search set up from the beeps finds a synthetic seed revived that way
+    std::mt19937 rng(11);
+    u32 seed = rng();
+    State6 fossil1 = fossilAt(seed, 1145);
+    State6 fossil2 = fossilAt(seed, 1145 + 1197);
+    FullSearch6 settings;
+    widen(fossil1.getIVs(), rng, settings.min1, settings.max1);
+    widen(fossil2.getIVs(), rng, settings.min2, settings.max2);
+    settings.frame1 = SeedSearcher6::beepFrames(1800);
+    settings.gap = true;
+    settings.gapFrames = gapFrames;
+    settings.tolerance = 5;
+    settings.pokemon = Encounters6::getStaticEncounter(Game::X, 4, 2);
+    settings.seedHigh = { seed >> 16, (seed >> 16) + 1 };
+    SeedSearcher6 searcher;
+    QVERIFY(searcher.startFullSearch(4, settings));
+    bool found = false;
+    for (const auto &r : run(searcher))
+    {
+        found |= r.seed == seed && r.frame1 == 1145 && r.frame2 == 1145 + 1197;
+    }
+    QVERIFY(found);
+}
+
+void SeedSearcher6Test::longWindow()
+{
+    // A window longer than the MT's 624 words can't twist in place: the search keeps every row (same results)
+    u32 base = 0x1357a000;
+    u32 seed = base + 4321;
+    std::array<u8, 6> ivs = ivsAt(seed, 2500);
+    SeedSearcher6 searcher;
+    QVERIFY(searcher.startQuickSearch(2, base, 10000, ivs, ivs, { 100, 3500 }));
+    bool found = false;
+    for (const auto &r : run(searcher))
+    {
+        QCOMPARE(ivsAt(r.seed, r.frame1), ivs);
+        found |= r.seed == seed && r.frame1 == 2500;
+    }
+    QVERIFY(found);
+}
+
 void SeedSearcher6Test::invalid()
 {
     std::array<u8, 6> ivs = { 1, 2, 3, 4, 5, 6 };

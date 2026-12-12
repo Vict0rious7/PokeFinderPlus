@@ -99,6 +99,20 @@ public:
     /// REVIVAL_SCENE_LOSS frames apart, +- 3.
     static constexpr u32 REVIVAL_SCENE_LOSS = 15;
 
+    /// Seed Finder frame of a revival on PokeTimerPlus beep B: B - BEEP_FRAME_OFFSET (2DS, X, 2026-12-12: HOME A on the timer's
+    /// start, Continue on 720, Old Amber on 1800 gave frames 1120-1148 over boots 2-12)
+    static constexpr u32 BEEP_FRAME_OFFSET = 660;
+
+    /// Frames searched on each side of beep - BEEP_FRAME_OFFSET
+    static constexpr u32 BEEP_WINDOW = 50;
+
+    /// Frame window of a revival on beep \p beep
+    static constexpr std::pair<u32, u32> beepFrames(u32 beep)
+    {
+        u32 center = beep > BEEP_FRAME_OFFSET ? beep - BEEP_FRAME_OFFSET : 0;
+        return { center > BEEP_WINDOW ? center - BEEP_WINDOW : 0, center + BEEP_WINDOW };
+    }
+
     /// Static window advance (with the template's delay as its Offset) of the Pokemon whose IVs are at seed finder frame \p frame
     static u32 staticAdvance(const StaticTemplate6 &pokemon, u32 frame);
 

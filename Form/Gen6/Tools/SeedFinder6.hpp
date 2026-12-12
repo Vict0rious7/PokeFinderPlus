@@ -29,8 +29,10 @@
 #include <vector>
 
 class QComboBox;
+class QDateEdit;
 class QDoubleSpinBox;
 class QFormLayout;
+class QLabel;
 class QLineEdit;
 class QProgressBar;
 class QPushButton;
@@ -59,8 +61,26 @@ private:
     QComboBox *pokemon; // PokeFinderPlus: fossil of both searches (traits)
     QRadioButton *full;
     QRadioButton *quick;
+    QComboBox *method; // PokeFinderPlus: PokeTimerPlus beeps (frames from them) or frames typed in (old guides)
     QWidget *fullPage;
     QWidget *quickPage;
+    QFormLayout *form1;
+    QFormLayout *form2;
+    QFormLayout *quickForm;
+
+    // PokeFinderPlus: beeps of the revivals; frame windows and the gap come from them
+    QSpinBox *beep1;
+    QSpinBox *beep2;
+    QSpinBox *beepTolerance;
+    QSpinBox *quickBeep; // the same beep as beep1
+    QLabel *frames1Hint;
+    QLabel *quickFramesHint;
+    QWidget *beepRow1;
+    QWidget *framesRow1;
+    QWidget *beepRow2;
+    QWidget *framesRow2;
+    QWidget *quickFramesRow;
+    QWidget *hoursRow;
 
     // PokeFinderPlus: IV ranges, frame 2 as a gap
     std::array<QSpinBox *, 6> ivs1Min;
@@ -77,6 +97,10 @@ private:
     QSpinBox *tolerance;
 
     TextBox *baseSeed;
+    QDateEdit *baseDate; // PokeFinderPlus: Start (PokeTimerPlus 3DS clock) of the base seed's boot and of this boot
+    QLineEdit *baseTime;
+    QDateEdit *thisDate;
+    QLineEdit *thisTime;
     std::array<QSpinBox *, 6> ivMin;
     std::array<QSpinBox *, 6> ivMax;
     QSpinBox *quickMin;
@@ -97,13 +121,13 @@ private:
 
     // PokeFinderPlus: PokeTimerPlus frame of an aimed revival after the quick search row's revival
     QWidget *timerBox;
-    QSpinBox *beep;
     QSpinBox *pathCost;
     TextBox *staticTarget;
     QLineEdit *timerFrame;
 
     QPushButton *search;
     QPushButton *cancel;
+    QPushButton *useAsBase; // PokeFinderPlus: the selected full search row becomes the base seed
     QProgressBar *progress;
     SeedModel6 *model;
     SeedProxyModel6 *proxy;
@@ -118,6 +142,18 @@ private slots:
 
     /// Shows the inputs and filters of the full or quick search
     void modeChanged();
+
+    /// Beeps or frames typed in
+    void methodChanged();
+
+    /// Frame windows shown next to the beeps
+    void beepsChanged();
+
+    /// Time since the base seed from the two Starts, into the time filter
+    void startsChanged();
+
+    /// Makes the selected full search row the base seed and asks for that boot's Start
+    void setBaseSeed();
 
     /// Column widths of the current search's columns
     void fitColumns();

@@ -38,23 +38,139 @@ namespace
     constexpr u32 PRE_ADVANCE = 63;
     constexpr int N = 624;
     constexpr int M = 397;
-    constexpr int LANES = 8;
-    constexpr int EXTRA = PRE_ADVANCE + SeedSearcher6::MAX_FRAME + 6 + 8;
+    constexpr int LANES = 32; // PokeFinderPlus: 8 independent init chains per row hide the multiply latency
+    constexpr int ROWS = N + PRE_ADVANCE + SeedSearcher6::MAX_FRAME + 6 + 8;
 
     /**
-     * @brief 8 Mersenne Twisters side by side (seeds s .. s + 7), extended only as far as needed
+     * @brief The MT state rows a search reads, computed once per search
      *
-     * Same idea as poke6-seed-finder's MultiMT19937. The lane loops are plain so the compiler vectorizes them
-     * (SSE/AVX on x86, NEON on Apple silicon).
+     * Row r >= N (output r - N) is twisted from rows r - N, r - N + 1 and r - N + M, so a frame window needs only part of
+     * the rows before it (2DS window, frames 1090-1190: 823 of 1259).
+     */
+    struct Plan // PokeFinderPlus
+    {
+        std::vector<u16> rows; ///< Rows >= N to twist, in increasing order
+        std::vector<std::array<u16, 4>> slots; ///< Where each row and its three inputs sit (see place())
+
+        /// Rows for outputs [first, last] that \p done doesn't have yet; marks them in \p done
+        Plan(u32 first, u32 last, std::vector<bool> &done)
+        {
+            std::vector<bool> need(ROWS, false);
+            std::vector<u32> stack;
+            for (u32 o = first; o <= last; o++)
+            {
+                stack.emplace_back(N + o);
+            }
+            while (!stack.empty())
+            {
+                u32 r = stack.back();
+                stack.pop_back();
+                if (r < N || done[r] || need[r])
+                {
+                    continue;
+                }
+                need[r] = true;
+                stack.insert(stack.end(), { r - N, r - N + 1, r - N + M });
+            }
+            for (u32 r = N; r < ROWS; r++)
+            {
+                if (need[r])
+                {
+                    rows.emplace_back(static_cast<u16>(r));
+                    done[r] = true;
+                }
+            }
+            place(false);
+        }
+
+        /// Slots of the rows: row r itself, or r % N when the rows are twisted in place in an N-row ring
+        void place(bool ring)
+        {
+            slots.clear();
+            for (u32 r : rows)
+            {
+                auto slot = [ring](u32 row) { return static_cast<u16>(ring ? row % N : row); };
+                slots.push_back({ slot(r), slot(r - N), slot(r - N + 1), slot(r - N + M) });
+            }
+        }
+    };
+
+    /**
+     * @brief Whether every row twisted and every output read still finds its own row in an N-row ring
+     *
+     * Each step twists a plan, then reads outputs [first, last]. A ring keeps the rows in a core's L1 cache (80 KB instead
+     * of ~185 KB for the 2DS window); windows longer than N outputs don't fit.
+     */
+    bool fitsRing(const std::vector<std::pair<const Plan *, std::pair<u32, u32>>> &steps)
+    {
+        std::array<u32, N> held;
+        for (u32 i = 0; i < N; i++)
+        {
+            held[i] = i;
+        }
+        for (const auto &[plan, window] : steps)
+        {
+            for (u32 r : plan->rows)
+            {
+                for (u32 q : { r - N, r - N + 1, r - N + M })
+                {
+                    if (held[q % N] != q)
+                    {
+                        return false;
+                    }
+                }
+                held[r % N] = r;
+            }
+            for (u32 o = window.first; o <= window.second; o++)
+            {
+                if (held[(N + o) % N] != N + o)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @brief 32 Mersenne Twisters side by side (seeds s .. s + 31), twisted only where a Plan says
+     *
+     * Same idea as poke6-seed-finder's MultiMT19937.
      */
     struct MultiMT
     {
-        alignas(32) u32 state[N + EXTRA][LANES];
-        int index;
-        int size;
+        alignas(64) u32 state[ROWS][LANES];
+        int index; ///< Next output scan() reads
+        bool ring = false; ///< Rows twisted in place in the first N rows (Plan::place(true))
+
+        /// Row of output \p o
+        const u32 *output(u32 o) const
+        {
+            return state[ring ? o % N : N + o];
+        }
 
         void init(u32 seed)
         {
+#ifdef SEEDSEARCHER6_NEON
+            // The 8 chains stay in registers: through memory each row waited for the previous row's store
+            constexpr int G = LANES / 4;
+            uint32x4_t v[G];
+            const u32 offsets[4] = { 0, 1, 2, 3 };
+            for (int g = 0; g < G; g++)
+            {
+                v[g] = vaddq_u32(vdupq_n_u32(seed + 4 * g), vld1q_u32(offsets));
+                vst1q_u32(state[0] + 4 * g, v[g]);
+            }
+            for (int i = 1; i < N; i++)
+            {
+                const uint32x4_t add = vdupq_n_u32(i);
+                for (int g = 0; g < G; g++)
+                {
+                    v[g] = vaddq_u32(vmulq_n_u32(veorq_u32(v[g], vshrq_n_u32(v[g], 30)), 1812433253), add);
+                    vst1q_u32(state[i] + 4 * g, v[g]);
+                }
+            }
+#else
             for (int l = 0; l < LANES; l++)
             {
                 state[0][l] = seed + l;
@@ -66,33 +182,47 @@ namespace
                     state[i][l] = 1812433253 * (state[i - 1][l] ^ (state[i - 1][l] >> 30)) + i;
                 }
             }
+#endif
             index = 0;
-            size = 0;
         }
 
-        /// Makes outputs [0, count) available
-        void reserve(int count)
+        /// Twists the rows of \p plan
+        void twist(const Plan &plan)
         {
-            for (int i = size; i < count; i++)
+            for (const auto &slot : plan.slots)
             {
+                u32 *out = state[slot[0]];
+                const u32 *a = state[slot[1]];
+                const u32 *b = state[slot[2]];
+                const u32 *c = state[slot[3]];
+#ifdef SEEDSEARCHER6_NEON
+                const uint32x4_t one = vdupq_n_u32(1);
+                for (int l = 0; l < LANES; l += 4)
+                {
+                    uint32x4_t x = vld1q_u32(b + l);
+                    // y >> 1 with y = (a & 0x80000000) | (b & 0x7fffffff): a's top bit to bit 30, b's bits 30..1 below it
+                    uint32x4_t half = vsriq_n_u32(vshrq_n_u32(vld1q_u32(a + l), 1), vshlq_n_u32(x, 1), 2);
+                    uint32x4_t mag = vmulq_n_u32(vandq_u32(x, one), 0x9908b0df); // b's low bit (= y's) times the matrix
+#ifdef __ARM_FEATURE_SHA3
+                    vst1q_u32(out + l, veor3q_u32(vld1q_u32(c + l), half, mag));
+#else
+                    vst1q_u32(out + l, veorq_u32(veorq_u32(vld1q_u32(c + l), half), mag));
+#endif
+                }
+#else
                 for (int l = 0; l < LANES; l++)
                 {
-                    u32 y = (state[i][l] & 0x80000000) | (state[i + 1][l] & 0x7fffffff);
-                    state[i + N][l] = state[i + M][l] ^ (y >> 1) ^ ((0u - (y & 1)) & 0x9908b0df);
+                    u32 y = (a[l] & 0x80000000) | (b[l] & 0x7fffffff);
+                    out[l] = c[l] ^ (y >> 1) ^ ((0u - (y & 1)) & 0x9908b0df);
                 }
+#endif
             }
-            size = count;
         }
 
-        void discard(int count)
-        {
-            index += count;
-        }
-
-        /// Output \p i >> 27 (an IV) of lane \p l; output i must be reserved
+        /// Output \p i >> 27 (an IV) of lane \p l; output i must be twisted
         u32 ivAt(int i, int l) const // PokeFinderPlus
         {
-            u32 y = state[N + i][l];
+            u32 y = output(i)[l];
             y ^= y >> 11;
             y ^= (y << 7) & 0x9d2c5680;
             y ^= (y << 15) & 0xefc60000;
@@ -103,7 +233,7 @@ namespace
         /// Next output >> 27 (an IV), for all lanes
         void nextIV(u32 *out)
         {
-            const u32 *x = state[N + index++];
+            const u32 *x = output(index++);
             for (int l = 0; l < LANES; l++)
             {
                 u32 y = x[l];
@@ -162,47 +292,52 @@ namespace
     bool scan(MultiMT &mt, const Ranges &ranges, u32 begin, u32 end, std::array<std::vector<u32>, LANES> *found)
     {
 #ifdef SEEDSEARCHER6_NEON
-        // 8 lanes as bytes: one table lookup gives the 6 range bits of each lane's IV
+        // 16 lanes as bytes per half: one table lookup gives the 6 range bits of each lane's IV
+        static_assert(LANES == 32);
         const uint8x16x2_t table = { vld1q_u8(ranges.table), vld1q_u8(ranges.table + 16) };
         const uint32x4_t c1 = vdupq_n_u32(0x9d2c5680);
         const uint32x4_t c2 = vdupq_n_u32(0xefc60000);
-        const uint8x8_t one = vdup_n_u8(1);
-        const uint8x8_t done = vdup_n_u8(0x20);
-        uint8x8_t d = vdup_n_u8(0);
-        uint8x8_t any = vdup_n_u8(0);
+        const uint8x16_t one = vdupq_n_u8(1);
+        const uint8x16_t done = vdupq_n_u8(0x20);
+        uint8x16_t d[2] = { vdupq_n_u8(0), vdupq_n_u8(0) };
+        uint8x16_t any = vdupq_n_u8(0);
+        auto temper = [&](uint32x4_t y) {
+            // Tempering without the last step (y ^= y >> 18 leaves the top 5 bits as they are), then the top 16 bits
+            y = veorq_u32(y, vshrq_n_u32(y, 11));
+            y = veorq_u32(y, vandq_u32(vshlq_n_u32(y, 7), c1));
+            y = veorq_u32(y, vandq_u32(vshlq_n_u32(y, 15), c2));
+            return vshrn_n_u32(y, 16);
+        };
         for (u32 p = begin; p <= end + 5; p++)
         {
-            const u32 *x = mt.state[N + mt.index++];
-            uint32x4_t a = vld1q_u32(x);
-            uint32x4_t b = vld1q_u32(x + 4);
-            // Tempering without the last step (y ^= y >> 18 leaves the top 5 bits as they are)
-            a = veorq_u32(a, vshrq_n_u32(a, 11));
-            b = veorq_u32(b, vshrq_n_u32(b, 11));
-            a = veorq_u32(a, vandq_u32(vshlq_n_u32(a, 7), c1));
-            b = veorq_u32(b, vandq_u32(vshlq_n_u32(b, 7), c1));
-            a = veorq_u32(a, vandq_u32(vshlq_n_u32(a, 15), c2));
-            b = veorq_u32(b, vandq_u32(vshlq_n_u32(b, 15), c2));
-            uint8x8_t iv = vmovn_u16(vcombine_u16(vmovn_u32(vshrq_n_u32(a, 27)), vmovn_u32(vshrq_n_u32(b, 27))));
-            d = vand_u8(vorr_u8(vshl_n_u8(d, 1), one), vqtbl2_u8(table, iv));
-            if constexpr (Record)
+            const u32 *x = mt.output(mt.index++);
+            for (int h = 0; h < 2; h++)
             {
-                uint8x8_t hit = vand_u8(d, done);
-                if (vget_lane_u64(vreinterpret_u64_u8(hit), 0) != 0)
+                const u32 *q = x + 16 * h;
+                uint16x8_t lo = vcombine_u16(temper(vld1q_u32(q)), temper(vld1q_u32(q + 4)));
+                uint16x8_t hi = vcombine_u16(temper(vld1q_u32(q + 8)), temper(vld1q_u32(q + 12)));
+                uint8x16_t iv = vshrq_n_u8(vcombine_u8(vshrn_n_u16(lo, 8), vshrn_n_u16(hi, 8)), 3); // top 5 bits
+                d[h] = vandq_u8(vorrq_u8(vshlq_n_u8(d[h], 1), one), vqtbl2q_u8(table, iv));
+                if constexpr (Record)
                 {
-                    u8 lanes[LANES];
-                    vst1_u8(lanes, hit);
-                    for (int l = 0; l < LANES; l++)
+                    uint8x16_t hit = vandq_u8(d[h], done);
+                    if (vmaxvq_u8(hit) != 0)
                     {
-                        if (lanes[l])
+                        u8 lanes[16];
+                        vst1q_u8(lanes, hit);
+                        for (int l = 0; l < 16; l++)
                         {
-                            (*found)[l].emplace_back(p - 5);
+                            if (lanes[l])
+                            {
+                                (*found)[16 * h + l].emplace_back(p - 5);
+                            }
                         }
                     }
                 }
+                any = vorrq_u8(any, d[h]);
             }
-            any = vorr_u8(any, d);
         }
-        return vget_lane_u64(vreinterpret_u64_u8(vand_u8(any, done)), 0) != 0;
+        return vmaxvq_u8(vandq_u8(any, done)) != 0;
 #else
         u32 d[LANES] = { };
         u32 iv[LANES];
@@ -382,8 +517,20 @@ void SeedSearcher6::fullSearch(FullSearch6 settings)
     const Ranges ranges1(settings.min1, settings.max1);
     const Ranges ranges2(settings.min2, settings.max2);
     const auto frame1 = settings.frame1;
-    const auto frame2 = settings.frame2;
-    const u32 last = settings.gap ? frame1.second + settings.gapFrames + settings.tolerance : frame2.second;
+    const auto frame2 = settings.gap ? std::pair<u32, u32>(frame1.first + settings.gapFrames - settings.tolerance,
+                                                           frame1.second + settings.gapFrames + settings.tolerance)
+                                     : settings.frame2;
+    // PokeFinderPlus: only the rows each window reads; frame 2's only for seeds with a frame 1 match
+    std::vector<bool> done(ROWS, false);
+    const std::pair<u32, u32> window1(PRE_ADVANCE + frame1.first, PRE_ADVANCE + frame1.second + 5);
+    const std::pair<u32, u32> window2(PRE_ADVANCE + frame2.first, PRE_ADVANCE + frame2.second + 5);
+    const Plan plan1(window1.first, window1.second, done);
+    const Plan plan2(window2.first, window2.second, done);
+    // Frame 1 in the ring when it fits; a group with a frame 1 match is twisted again in full rows for frame 2
+    std::vector<bool> ringDone(ROWS, false);
+    Plan ring1(window1.first, window1.second, ringDone);
+    const bool ring = fitsRing({ { &ring1, window1 } });
+    ring1.place(true);
     std::array<std::vector<u32>, LANES> found1;
     std::array<std::vector<u32>, LANES> found2;
     for (u64 high = index.fetch_add(1); high < settings.seedHigh.second; high = index.fetch_add(1))
@@ -398,9 +545,10 @@ void SeedSearcher6::fullSearch(FullSearch6 settings)
         for (u32 low = 0; low < 0x10000; low += LANES)
         {
             u32 seed = start | low;
+            mt->ring = ring;
             mt->init(seed);
-            mt->reserve(PRE_ADVANCE + frame1.second + 6);
-            mt->discard(PRE_ADVANCE + frame1.first);
+            mt->twist(ring ? ring1 : plan1);
+            mt->index = PRE_ADVANCE + frame1.first;
             for (auto &frames : found1)
             {
                 frames.clear();
@@ -410,7 +558,13 @@ void SeedSearcher6::fullSearch(FullSearch6 settings)
                 continue;
             }
 
-            mt->reserve(PRE_ADVANCE + last + 6);
+            if (ring)
+            {
+                mt->ring = false;
+                mt->init(seed);
+                mt->twist(plan1);
+            }
+            mt->twist(plan2);
             if (settings.gap)
             {
                 // Frame 2 only around frame 1 + gap, for each frame 1 (scalar: frame 1 matches are rare)
@@ -435,7 +589,7 @@ void SeedSearcher6::fullSearch(FullSearch6 settings)
                 {
                     frames.clear();
                 }
-                mt->discard(frame2.first - frame1.second - 6);
+                mt->index = PRE_ADVANCE + frame2.first;
                 if (findFrames(*mt, ranges2, frame2.first, frame2.second, found2))
                 {
                     for (int l = 0; l < LANES; l++)
@@ -477,6 +631,11 @@ void SeedSearcher6::quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin
     // PokeFinderPlus: the full search's scan (every matching frame, not only the first) and the traits of each row
     auto mt = std::make_unique<MultiMT>();
     const Ranges ranges(ivMin, ivMax);
+    std::vector<bool> done(ROWS, false);
+    const std::pair<u32, u32> window(PRE_ADVANCE + frame.first, PRE_ADVANCE + frame.second + 5);
+    Plan plan(window.first, window.second, done);
+    mt->ring = fitsRing({ { &plan, window } });
+    plan.place(mt->ring);
     constexpr u32 block = 0x10000;
     std::array<std::vector<u32>, LANES> found;
     for (u64 b = index.fetch_add(1); b * block < count; b = index.fetch_add(1))
@@ -492,8 +651,8 @@ void SeedSearcher6::quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin
         {
             u32 seed = baseSeed + offset;
             mt->init(seed);
-            mt->reserve(PRE_ADVANCE + frame.second + 6);
-            mt->discard(PRE_ADVANCE + frame.first);
+            mt->twist(plan);
+            mt->index = PRE_ADVANCE + frame.first;
             for (auto &frames : found)
             {
                 frames.clear();

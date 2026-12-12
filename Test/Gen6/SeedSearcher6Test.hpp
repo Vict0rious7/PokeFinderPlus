@@ -35,6 +35,8 @@ private slots:
     void quickSearch();
     void characteristic();
     void timerTarget();
+    void beeps();
+    void longWindow();
     void invalid();
 };
 
