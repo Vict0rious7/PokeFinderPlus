@@ -420,7 +420,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     timeWindow = new QDoubleSpinBox;
     timeWindow->setObjectName("doubleSpinBoxTimeWindow");
     timeWindow->setRange(0, 3600);
-    timeWindow->setDecimals(3);
+    timeWindow->setDecimals(1); // "1,5 s" in French, not "1,500 s"
     timeWindow->setSingleStep(0.5);
     timeWindow->setValue(1.5);
     timeWindow->setSuffix(tr(" s"));
