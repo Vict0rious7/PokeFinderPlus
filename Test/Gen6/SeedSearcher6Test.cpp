@@ -315,6 +315,23 @@ void SeedSearcher6Test::timerTarget()
     QCOMPARE(SeedSearcher6::timerTarget(57313, 1123, 1800, 162), 57313ll + 1971 - 1143); // Static + 1971 - f1
     QVERIFY(SeedSearcher6::timerTarget(100, 2000, 0, 0) < 0);
 
+    // PokeFinderPlus: every Tyrunt aim of the 2DS test day (TEST-DAY-RESULTS.md, boots 6-10: frame read on beep 1800, Static
+    // advance aimed at, path cost used, PokeTimerPlus frame set, advance hit, path cost measured). The Target Frame is the one
+    // set, and the miss (aim - hit) moves the path cost to the one measured, as the guide's "Time the next revival" says.
+    struct Aim
+    {
+        u32 frame, aim, cost, timer, hit, measured;
+    };
+    for (const Aim &a : { Aim { 1141, 51656, 162, 52486, 51652, 166 }, Aim { 1120, 16117, 165, 16971, 16124, 158 },
+                          Aim { 1146, 17519, 159, 18341, 17516, 162 }, Aim { 1136, 23158, 161, 23992, 23155, 164 },
+                          Aim { 1148, 57183, 167, 58011, 57187, 163 } })
+    {
+        u32 read = SeedSearcher6::staticAdvance(*aerodactyl, a.frame);
+        QCOMPARE(SeedSearcher6::timerTarget(a.aim, read, 1800, a.cost), static_cast<s64>(a.timer));
+        QCOMPARE(a.cost + a.aim - a.hit, a.measured);
+        QCOMPARE(SeedSearcher6::timerTarget(a.hit, read, 1800, a.measured), static_cast<s64>(a.timer));
+    }
+
     // The revival a Static advance names is the one the generator gives there
     u32 seed = 0x2468ace1;
     State6 fossil = fossilAt(seed, 1145);

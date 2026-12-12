@@ -101,11 +101,20 @@ namespace
             boxes[i]->setObjectName(QString("%1%2").arg(name).arg(i));
             grid->addWidget(boxes[i], 1, i);
         }
+        // The button, or an empty space as wide, so that the Min and Max rows' boxes line up
+        auto *button = new QPushButton(QObject::tr("IV Calculator"));
+        grid->addWidget(button, 1, 6);
         if (calculator)
         {
-            *calculator = new QPushButton(QObject::tr("IV Calculator"));
-            (*calculator)->setObjectName(QString("pushButton%1Calculator").arg(name));
-            grid->addWidget(*calculator, 1, 6);
+            button->setObjectName(QString("pushButton%1Calculator").arg(name));
+            *calculator = button;
+        }
+        else
+        {
+            QSizePolicy policy = button->sizePolicy();
+            policy.setRetainSizeWhenHidden(true);
+            button->setSizePolicy(policy);
+            button->hide();
         }
         return widget;
     }
@@ -229,7 +238,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
 {
     setAttribute(Qt::WA_QuitOnClose, false);
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(tr("Seed Finder Gen 6"));
+    setWindowTitle(tr("Gen 6 Seed Finder (IVs)")); // as its button, and as Gen 6 Seed Finder (Save)
 
     auto *layout = new QVBoxLayout(this);
 
@@ -325,6 +334,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
 
     quickPage = new QGroupBox(tr("One Pokemon after a later boot"));
     quickForm = new QFormLayout(quickPage);
+    quickForm->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint); // as compact as the full search's Pokemon boxes
     baseSeed = new TextBox;
     baseSeed->setObjectName("textBoxBaseSeed");
     baseSeed->setValues(InputType::Seed32Bit);
@@ -410,7 +420,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     timeWindow = new QDoubleSpinBox;
     timeWindow->setObjectName("doubleSpinBoxTimeWindow");
     timeWindow->setRange(0, 3600);
-    timeWindow->setDecimals(3);
+    timeWindow->setDecimals(1); // "1,5 s" in French, not "1,500 s"
     timeWindow->setSingleStep(0.5);
     timeWindow->setValue(1.5);
     timeWindow->setSuffix(tr(" s"));
@@ -757,6 +767,13 @@ void SeedFinder6::openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QS
     // The fossils' IVs straight from their stats (Gen 6 base stats), as retailrng does with an online calculator
     auto *calculator = new IVCalculator();
     calculator->setGame(Game::Gen6);
+    // PokeFinderPlus: on the fossil and level picked here, so they aren't asked twice
+    const StaticTemplate6 *fossil = Encounters6::getStaticEncounter(fossilGame(game->currentIndex()), fossilCategory(game->currentIndex()),
+                                                                    pokemon->currentData().toInt());
+    if (fossil)
+    {
+        calculator->setPokemon(fossil->getSpecie(), fossil->getLevel());
+    }
     connect(calculator, &IVCalculator::ivsCalculated, this, [this, exact, upper](std::array<std::vector<u8>, 6> ivs) {
         if (std::ranges::any_of(ivs, [](const std::vector<u8> &values) { return values.empty(); }))
         {

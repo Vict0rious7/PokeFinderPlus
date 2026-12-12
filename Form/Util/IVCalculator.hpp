@@ -19,6 +19,7 @@
  * Modified 2026-11-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
  * setGame().
  * Modified 2026-12-07: KOs per entry (EVs).
+ * Modified 2026-12-12: setPokemon().
  */
 
 #ifndef IVCALCULATOR_HPP
@@ -73,6 +74,11 @@ public:
      * @brief PokeFinderPlus: selects the game (one of the game list's values, e.g. Game::Gen6)
      */
     void setGame(Game version);
+
+    /**
+     * @brief PokeFinderPlus: selects the Pokemon (in the current game) and, if \p level is not 0, the first entry's level
+     */
+    void setPokemon(u16 specie, u8 level = 0);
 
 private:
     Ui::IVCalculator *ui;

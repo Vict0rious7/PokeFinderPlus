@@ -19,6 +19,7 @@
  * Modified 2026-11-07 by Vict0rious7 for PokeFinderPlus (unofficial fork):
  * Gen 6 (XY, ORAS) in the game list; setGame().
  * Modified 2026-12-07: KOs per entry, turned into EVs (EVTracker); invalid entry message.
+ * Modified 2026-12-12: setPokemon().
  */
 
 #include "IVCalculator.hpp"
@@ -77,6 +78,23 @@ void IVCalculator::setGame(Game version)
     if (index != -1)
     {
         ui->comboBoxGame->setCurrentIndex(index);
+    }
+}
+
+void IVCalculator::setPokemon(u16 specie, u8 level)
+{
+    // PokeFinderPlus: lets a window open the calculator on the Pokemon it already knows (e.g. the Gen 6 Seed Finder's fossil)
+    int index = ui->comboBoxPokemon->findData(specie);
+    if (index != -1)
+    {
+        ui->comboBoxPokemon->setCurrentIndex(index);
+    }
+    if (level != 0)
+    {
+        if (auto *box = qobject_cast<QSpinBox *>(ui->gridLayoutEntry->itemAtPosition(1, 0)->widget()))
+        {
+            box->setValue(level);
+        }
     }
 }
 
