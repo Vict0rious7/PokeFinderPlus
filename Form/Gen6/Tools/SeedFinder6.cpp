@@ -32,6 +32,10 @@
 #include <Form/Util/IVCalculator.hpp>
 #include <Model/Gen6/SeedModel6.hpp>
 #include <QComboBox>
+#include <QDateEdit>
+#include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -49,6 +53,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QThread>
+#include <QTimeZone>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -157,6 +162,58 @@ namespace
         return ms > 0xffffffffull ? std::nullopt : std::optional<u32>(static_cast<u32>(ms));
     }
 
+    /// "h:mm:ss.zzz" of \p ms milliseconds
+    QString formatTime(s64 ms)
+    {
+        return QString("%1:%2:%3.%4")
+            .arg(ms / 3600000)
+            .arg(ms / 60000 % 60, 2, 10, QChar('0'))
+            .arg(ms / 1000 % 60, 2, 10, QChar('0'))
+            .arg(ms % 1000, 3, 10, QChar('0'));
+    }
+
+    /// Date and clock time (PokeTimerPlus's 3DS clock, "HH:MM:SS.mmm") as one moment; none if the time isn't one
+    std::optional<QDateTime> moment(const QDateEdit *date, const QLineEdit *time)
+    {
+        auto ms = parseTime(time->text());
+        if (!ms || *ms >= 86400000)
+        {
+            return std::nullopt;
+        }
+        // UTC: a plain clock reading, no daylight saving jump between two boots
+        return QDateTime(date->date(), QTime::fromMSecsSinceStartOfDay(static_cast<int>(*ms)), QTimeZone::UTC);
+    }
+
+    QDateEdit *dateEdit(const QString &name)
+    {
+        auto *edit = new QDateEdit(QDate::currentDate());
+        edit->setObjectName(name);
+        edit->setCalendarPopup(true);
+        return edit;
+    }
+
+    QLineEdit *clockEdit(const QString &name)
+    {
+        auto *edit = new QLineEdit;
+        edit->setObjectName(name);
+        edit->setPlaceholderText(QObject::tr("hh:mm:ss.zzz"));
+        return edit;
+    }
+
+    /// Widgets side by side, then a stretch
+    QWidget *rowOf(std::initializer_list<QWidget *> widgets)
+    {
+        auto *widget = new QWidget;
+        auto *row = new QHBoxLayout(widget);
+        row->setContentsMargins(0, 0, 0, 0);
+        for (QWidget *w : widgets)
+        {
+            row->addWidget(w);
+        }
+        row->addStretch();
+        return widget;
+    }
+
     QComboBox *anyCombo(const QString &name)
     {
         auto *combo = new QComboBox;
@@ -192,6 +249,11 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     settingsGrid->addWidget(new QLabel(tr("Search")), 1, 0);
     settingsGrid->addWidget(full, 1, 1);
     settingsGrid->addWidget(quick, 1, 3);
+    method = new QComboBox;
+    method->setObjectName("comboBoxMethod");
+    method->addItems({ tr("PokeTimerPlus beeps"), tr("Frames (old guides)") });
+    settingsGrid->addWidget(new QLabel(tr("Method")), 2, 0);
+    settingsGrid->addWidget(method, 2, 1);
     settingsGrid->setColumnStretch(1, 1);
     settingsGrid->setColumnStretch(3, 1);
     layout->addWidget(settings);
@@ -201,16 +263,32 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     auto *fullRow = new QHBoxLayout(fullPage);
     fullRow->setContentsMargins(0, 0, 0, 0);
     auto *pokemon1 = new QGroupBox(tr("Pokemon 1"));
-    auto *form1 = new QFormLayout(pokemon1);
+    form1 = new QFormLayout(pokemon1);
     QPushButton *calculator1;
     form1->addRow(tr("Min IVs"), ivRow(ivs1Min, 0, "spinBoxIV1Min", &calculator1));
     form1->addRow(tr("Max IVs"), ivRow(ivs1Max, 31, "spinBoxIV1Max"));
-    form1->addRow(tr("Frames"), range(frame1Min, frame1Max));
+    // PokeFinderPlus: the revival's PokeTimerPlus beep; its frames are beep - 660 +- 50 (2DS)
+    beep1 = spin(SeedSearcher6::BEEP_FRAME_OFFSET, SeedSearcher6::MAX_FRAME + SeedSearcher6::BEEP_FRAME_OFFSET, 1800);
+    beep1->setObjectName("spinBoxBeep1");
+    frames1Hint = new QLabel;
+    beepRow1 = rowOf({ beep1, frames1Hint });
+    form1->addRow(tr("Beep"), beepRow1);
+    framesRow1 = range(frame1Min, frame1Max);
+    frame1Min->setObjectName("spinBoxFrame1Min");
+    frame1Max->setObjectName("spinBoxFrame1Max");
+    form1->addRow(tr("Frames"), framesRow1);
     auto *pokemon2 = new QGroupBox(tr("Pokemon 2"));
-    auto *form2 = new QFormLayout(pokemon2);
+    form2 = new QFormLayout(pokemon2);
     QPushButton *calculator2;
     form2->addRow(tr("Min IVs"), ivRow(ivs2Min, 0, "spinBoxIV2Min", &calculator2));
     form2->addRow(tr("Max IVs"), ivRow(ivs2Max, 31, "spinBoxIV2Max"));
+    // PokeFinderPlus: second revival's beep; gap = beep 2 - beep 1 timer frames (+ 11 - 15 in MT frames)
+    beep2 = spin(SeedSearcher6::BEEP_FRAME_OFFSET, SeedSearcher6::MAX_FRAME + SeedSearcher6::BEEP_FRAME_OFFSET, 3000);
+    beep2->setObjectName("spinBoxBeep2");
+    beepTolerance = spin(0, 500, 5);
+    beepTolerance->setObjectName("spinBoxBeepTolerance");
+    beepRow2 = rowOf({ beep2, new QLabel("±"), beepTolerance });
+    form2->addRow(tr("Beep"), beepRow2);
     auto *frames2 = new QWidget;
     auto *frames2Row = new QHBoxLayout(frames2);
     frames2Row->setContentsMargins(0, 0, 0, 0);
@@ -219,6 +297,8 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     frame2Mode->addItems({ tr("Frames"), tr("Gap after Pokemon 1") });
     frame2Pages = new QStackedWidget;
     frame2Pages->addWidget(range(frame2Min, frame2Max));
+    frame2Min->setObjectName("spinBoxFrame2Min");
+    frame2Max->setObjectName("spinBoxFrame2Max");
     auto *gapWidget = new QWidget;
     auto *gapRow = new QHBoxLayout(gapWidget);
     gapRow->setContentsMargins(0, 0, 0, 0);
@@ -235,25 +315,41 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     frame2Pages->addWidget(gapWidget);
     frames2Row->addWidget(frame2Mode);
     frames2Row->addWidget(frame2Pages, 1);
+    framesRow2 = frames2;
     form2->addRow(tr("Frames"), frames2);
     fullRow->addWidget(pokemon1);
     fullRow->addWidget(pokemon2);
     layout->addWidget(fullPage);
 
     quickPage = new QGroupBox(tr("One Pokemon after a later boot"));
-    auto *quickForm = new QFormLayout(quickPage);
+    quickForm = new QFormLayout(quickPage);
     baseSeed = new TextBox;
     baseSeed->setObjectName("textBoxBaseSeed");
     baseSeed->setValues(InputType::Seed32Bit);
     quickForm->addRow(tr("Base seed"), baseSeed);
+    // PokeFinderPlus: the two boots' Starts give the time since the base seed (1 seed per millisecond)
+    baseDate = dateEdit("dateEditBase");
+    baseTime = clockEdit("lineEditBaseTime");
+    quickForm->addRow(tr("Base Start"), rowOf({ baseDate, baseTime }));
+    thisDate = dateEdit("dateEditThis");
+    thisTime = clockEdit("lineEditThisTime");
+    quickForm->addRow(tr("This Start"), rowOf({ thisDate, thisTime }));
     QPushButton *calculatorQuick;
     quickForm->addRow(tr("Min IVs"), ivRow(ivMin, 0, "spinBoxIVMin", &calculatorQuick));
     quickForm->addRow(tr("Max IVs"), ivRow(ivMax, 31, "spinBoxIVMax"));
-    quickForm->addRow(tr("Frames"), range(quickMin, quickMax));
+    quickBeep = spin(SeedSearcher6::BEEP_FRAME_OFFSET, SeedSearcher6::MAX_FRAME + SeedSearcher6::BEEP_FRAME_OFFSET, 1800);
+    quickBeep->setObjectName("spinBoxQuickBeep");
+    quickFramesHint = new QLabel;
+    quickForm->addRow(tr("Beep"), rowOf({ quickBeep, quickFramesHint }));
+    quickFramesRow = range(quickMin, quickMax);
+    quickMin->setObjectName("spinBoxQuickMin");
+    quickMax->setObjectName("spinBoxQuickMax");
+    quickForm->addRow(tr("Frames"), quickFramesRow);
     hours = spin(1, 71, 18);
     hours->setObjectName("spinBoxHours");
     hours->setSuffix(tr(" h"));
     hours->setToolTip(tr("How long after the base seed's boot to look (1 seed per millisecond). Gen 6 GPU Tools uses about 18.6 h."));
+    hoursRow = hours;
     quickForm->addRow(tr("Search up to"), hours);
     layout->addWidget(quickPage);
 
@@ -323,8 +419,6 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     auto *timer = new QGroupBox(tr("PokeTimerPlus"));
     timerBox = timer;
     auto *timerForm = new QFormLayout(timer);
-    beep = spin(0, 999999, 1800);
-    beep->setObjectName("spinBoxBeep");
     pathCost = spin(0, 9999, 162);
     pathCost->setObjectName("spinBoxPathCost");
     staticTarget = new TextBox;
@@ -333,7 +427,6 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     timerFrame = new QLineEdit;
     timerFrame->setObjectName("lineEditTimerFrame");
     timerFrame->setReadOnly(true);
-    timerForm->addRow(tr("Revival Beep"), beep);
     timerForm->addRow(tr("Path Cost"), pathCost);
     timerForm->addRow(tr("Static Advance"), staticTarget);
     timerForm->addRow(tr("Target Frame"), timerFrame);
@@ -350,8 +443,12 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     progress = new QProgressBar;
     progress->setRange(0, 100);
     progress->setValue(0);
+    useAsBase = new QPushButton(tr("Set as Base Seed…"));
+    useAsBase->setObjectName("pushButtonUseAsBase");
+    useAsBase->setEnabled(false);
     buttons->addWidget(search);
     buttons->addWidget(cancel);
+    buttons->addWidget(useAsBase);
     buttons->addWidget(progress, 1);
     layout->addLayout(buttons);
 
@@ -378,23 +475,67 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     connect(calculatorQuick, &QPushButton::clicked, this, [this] { openCalculator(&ivMin, &ivMax); });
     connect(time, &QLineEdit::textChanged, this, &SeedFinder6::filtersChanged);
     connect(timeWindow, &QDoubleSpinBox::valueChanged, this, &SeedFinder6::filtersChanged);
-    connect(beep, &QSpinBox::valueChanged, this, &SeedFinder6::timerChanged);
+    connect(method, &QComboBox::currentIndexChanged, this, &SeedFinder6::methodChanged);
+    // Beep 1 and the quick search's beep are the same revival's beep
+    connect(beep1, &QSpinBox::valueChanged, quickBeep, &QSpinBox::setValue);
+    connect(quickBeep, &QSpinBox::valueChanged, beep1, &QSpinBox::setValue);
+    connect(beep1, &QSpinBox::valueChanged, this, &SeedFinder6::beepsChanged);
+    connect(quickBeep, &QSpinBox::valueChanged, this, &SeedFinder6::timerChanged);
+    for (QLineEdit *edit : { baseTime, thisTime })
+    {
+        connect(edit, &QLineEdit::textChanged, this, &SeedFinder6::startsChanged);
+    }
+    for (QDateEdit *edit : { baseDate, thisDate })
+    {
+        connect(edit, &QDateEdit::dateChanged, this, &SeedFinder6::startsChanged);
+    }
+    connect(useAsBase, &QPushButton::clicked, this, &SeedFinder6::setBaseSeed);
     connect(pathCost, &QSpinBox::valueChanged, this, &SeedFinder6::timerChanged);
     connect(staticTarget, &QLineEdit::textChanged, this, &SeedFinder6::timerChanged);
     connect(table->selectionModel(), &QItemSelectionModel::currentChanged, this, &SeedFinder6::timerChanged);
+    connect(table->selectionModel(), &QItemSelectionModel::currentChanged, this,
+            [this](const QModelIndex &index) { useAsBase->setEnabled(index.isValid() && !model->isQuick()); });
     connect(proxy, &QAbstractItemModel::modelReset, this, &SeedFinder6::timerChanged);
     connect(proxy, &QAbstractItemModel::layoutChanged, this, &SeedFinder6::timerChanged);
 
     QSettings setting;
     game->setCurrentIndex(setting.value("seedFinder6/game", 0).toInt());
     gameChanged(game->currentIndex());
-    // PokeFinderPlus: the base seed and the search kind stay between boots
+    // PokeFinderPlus: every input stays between sessions (not the filters, nor this boot's Start). Keys of the first version
+    // (5e1b8872) move to the widgets' names.
+    for (auto [before, now] : { std::pair { "beep", "spinBoxBeep1" }, std::pair { "pathCost", "spinBoxPathCost" },
+                                std::pair { "frame2Mode", "comboBoxFrame2Mode" } })
+    {
+        QString from = QString("seedFinder6/") + before;
+        if (setting.contains(from))
+        {
+            if (!setting.contains(QString("seedFinder6/") + now))
+            {
+                setting.setValue(QString("seedFinder6/") + now, setting.value(from));
+            }
+            setting.remove(from);
+        }
+    }
     quick->setChecked(setting.value("seedFinder6/quick", false).toBool());
     baseSeed->setText(setting.value("seedFinder6/baseSeed").toString());
-    frame2Mode->setCurrentIndex(setting.value("seedFinder6/frame2Mode", 0).toInt());
-    beep->setValue(setting.value("seedFinder6/beep", 1800).toInt());
-    pathCost->setValue(setting.value("seedFinder6/pathCost", 162).toInt());
+    baseDate->setDate(setting.value("seedFinder6/baseDate", QDate::currentDate()).toDate());
+    baseTime->setText(setting.value("seedFinder6/baseTime").toString());
+    for (QComboBox *combo : { method, frame2Mode, pokemon })
+    {
+        combo->setCurrentIndex(setting.value("seedFinder6/" + combo->objectName(), combo->currentIndex()).toInt());
+    }
+    for (QSpinBox *box : findChildren<QSpinBox *>())
+    {
+        if (!box->objectName().isEmpty())
+        {
+            box->setValue(setting.value("seedFinder6/" + box->objectName(), box->value()).toInt());
+        }
+    }
+    timeWindow->setValue(setting.value("seedFinder6/timeWindow", timeWindow->value()).toDouble());
+    methodChanged();
     modeChanged();
+    beepsChanged();
+    startsChanged();
     if (setting.contains("seedFinder6/geometry"))
     {
         restoreGeometry(setting.value("seedFinder6/geometry").toByteArray());
@@ -416,9 +557,20 @@ SeedFinder6::~SeedFinder6()
     setting.setValue("seedFinder6/game", game->currentIndex());
     setting.setValue("seedFinder6/quick", quick->isChecked());
     setting.setValue("seedFinder6/baseSeed", baseSeed->text());
-    setting.setValue("seedFinder6/frame2Mode", frame2Mode->currentIndex());
-    setting.setValue("seedFinder6/beep", beep->value());
-    setting.setValue("seedFinder6/pathCost", pathCost->value());
+    setting.setValue("seedFinder6/baseDate", baseDate->date());
+    setting.setValue("seedFinder6/baseTime", baseTime->text());
+    for (QComboBox *combo : { method, frame2Mode, pokemon })
+    {
+        setting.setValue("seedFinder6/" + combo->objectName(), combo->currentIndex());
+    }
+    for (QSpinBox *box : findChildren<QSpinBox *>())
+    {
+        if (!box->objectName().isEmpty())
+        {
+            setting.setValue("seedFinder6/" + box->objectName(), box->value());
+        }
+    }
+    setting.setValue("seedFinder6/timeWindow", timeWindow->value());
     setting.setValue("seedFinder6/geometry", saveGeometry());
 }
 
@@ -497,6 +649,69 @@ void SeedFinder6::modeChanged()
     }
 }
 
+void SeedFinder6::methodChanged()
+{
+    bool beeps = method->currentIndex() == 0;
+    form1->setRowVisible(beepRow1, beeps);
+    form1->setRowVisible(framesRow1, !beeps);
+    form2->setRowVisible(beepRow2, beeps);
+    form2->setRowVisible(framesRow2, !beeps);
+    quickForm->setRowVisible(quickFramesRow, !beeps);
+    quickFramesHint->setVisible(beeps);
+}
+
+void SeedFinder6::beepsChanged()
+{
+    auto [first, last] = SeedSearcher6::beepFrames(beep1->value());
+    QString text = tr("Frames %1–%2").arg(first).arg(last);
+    frames1Hint->setText(text);
+    quickFramesHint->setText(text);
+}
+
+void SeedFinder6::startsChanged()
+{
+    auto base = moment(baseDate, baseTime);
+    auto now = moment(thisDate, thisTime);
+    bool known = base && now && base->msecsTo(*now) >= 0;
+    quickForm->setRowVisible(hoursRow, !known);
+    if (known)
+    {
+        time->setText(formatTime(base->msecsTo(*now)));
+    }
+}
+
+void SeedFinder6::setBaseSeed()
+{
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid() || model->isQuick())
+    {
+        return;
+    }
+    const SeedResult6 &row = model->getItem(proxy->mapToSource(index).row());
+
+    // The Start of that boot (PokeTimerPlus 3DS clock); the full search can't know it, the seed's save part being unknown
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Base Seed"));
+    auto *form = new QFormLayout(&dialog);
+    QDateEdit *date = dateEdit("dateEditDialog");
+    QLineEdit *start = clockEdit("lineEditDialog");
+    form->addRow(tr("Seed"), new QLabel(QString::number(row.seed, 16).toUpper().rightJustified(8, '0')));
+    form->addRow(tr("Date"), date);
+    form->addRow(tr("Start"), start);
+    auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(box, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(box, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(box);
+    if (dialog.exec() != QDialog::Accepted)
+    {
+        return;
+    }
+    baseSeed->setText(QString::number(row.seed, 16).toUpper().rightJustified(8, '0'));
+    baseDate->setDate(date->date());
+    baseTime->setText(start->text().trimmed());
+    quick->setChecked(true);
+}
+
 void SeedFinder6::timerChanged()
 {
     QModelIndex index = table->currentIndex();
@@ -508,7 +723,7 @@ void SeedFinder6::timerChanged()
     const SeedResult6 &row = model->getItem(proxy->mapToSource(index).row());
     const StaticTemplate6 *fossil = Encounters6::getStaticEncounter(fossilGame(game->currentIndex()), fossilCategory(game->currentIndex()),
                                                                     pokemon->currentData().toInt());
-    s64 frame = SeedSearcher6::timerTarget(staticTarget->getUInt(), SeedSearcher6::staticAdvance(*fossil, row.frame1), beep->value(),
+    s64 frame = SeedSearcher6::timerTarget(staticTarget->getUInt(), SeedSearcher6::staticAdvance(*fossil, row.frame1), quickBeep->value(),
                                            pathCost->value());
     timerFrame->setText(frame < 0 ? QString("-") : QString::number(frame));
 }
@@ -572,21 +787,38 @@ void SeedFinder6::startSearch()
         FullSearch6 settings;
         settings.min1 = values(ivs1Min);
         settings.max1 = values(ivs1Max);
-        settings.frame1 = { frame1Min->value(), frame1Max->value() };
+        bool beeps = method->currentIndex() == 0;
+        settings.frame1 = beeps ? SeedSearcher6::beepFrames(beep1->value()) : std::pair<u32, u32>(frame1Min->value(), frame1Max->value());
         settings.min2 = values(ivs2Min);
         settings.max2 = values(ivs2Max);
         settings.frame2 = { frame2Min->value(), frame2Max->value() };
-        settings.gap = frame2Mode->currentIndex() == 1;
-        settings.gapFrames = gap->value() + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS;
-        settings.tolerance = tolerance->value();
+        settings.gap = beeps || frame2Mode->currentIndex() == 1;
+        int timerGap = beeps ? beep2->value() - beep1->value() : gap->value();
+        settings.gapFrames = static_cast<u32>(
+            std::max(0, timerGap + static_cast<int>(SeedSearcher6::FOSSIL_DRAWS) - static_cast<int>(SeedSearcher6::REVIVAL_SCENE_LOSS)));
+        settings.tolerance = beeps ? beepTolerance->value() : tolerance->value();
         settings.pokemon = fossil;
         ok = searcher->startFullSearch(threads, settings);
     }
     else
     {
-        u32 count = static_cast<u32>(std::min<u64>(static_cast<u64>(hours->value()) * 3600000, 0xffffffffull - base + 1));
-        ok = searcher->startQuickSearch(threads, base, count, values(ivMin), values(ivMax), { quickMin->value(), quickMax->value() },
-                                        fossil);
+        // PokeFinderPlus: with both Starts, a minute around the time since the base seed; else every seed up to N hours after it
+        u32 first = base;
+        u64 count = static_cast<u64>(hours->value()) * 3600000;
+        auto baseStart = moment(baseDate, baseTime);
+        auto thisStart = moment(thisDate, thisTime);
+        if (baseStart && thisStart && baseStart->msecsTo(*thisStart) >= 0)
+        {
+            constexpr s64 margin = 60000;
+            s64 since = baseStart->msecsTo(*thisStart);
+            s64 from = std::max<s64>(0, since - margin);
+            first = base + static_cast<u32>(from);
+            count = static_cast<u64>(since + margin - from + 1);
+        }
+        count = std::min<u64>(count, 0xffffffffull - first + 1);
+        std::pair<u32, u32> frames = method->currentIndex() == 0 ? SeedSearcher6::beepFrames(quickBeep->value())
+                                                                 : std::pair<u32, u32>(quickMin->value(), quickMax->value());
+        ok = searcher->startQuickSearch(threads, first, static_cast<u32>(count), values(ivMin), values(ivMax), frames, fossil);
     }
     if (!ok)
     {

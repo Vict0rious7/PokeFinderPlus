@@ -6751,6 +6751,10 @@ Profile is missing or has an incompatible SHA cache.</source>
         <source>Any</source>
         <translation>Tous</translation>
     </message>
+    <message>
+        <source>hh:mm:ss.zzz</source>
+        <translation>hh:mm:ss.zzz</translation>
+    </message>
 </context>
 <context>
     <name>Raids</name>
@@ -7563,10 +7567,6 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>PokeTimerPlus</translation>
     </message>
     <message>
-        <source>Revival Beep</source>
-        <translation>Bip de la résurrection</translation>
-    </message>
-    <message>
         <source>Path Cost</source>
         <translation>Coût du trajet</translation>
     </message>
@@ -7577,6 +7577,54 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <source>Target Frame</source>
         <translation>Frame cible</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus beeps</source>
+        <translation>Bips PokeTimerPlus</translation>
+    </message>
+    <message>
+        <source>Frames (old guides)</source>
+        <translation>Frames (anciens guides)</translation>
+    </message>
+    <message>
+        <source>Method</source>
+        <translation>Méthode</translation>
+    </message>
+    <message>
+        <source>Beep</source>
+        <translation>Bip</translation>
+    </message>
+    <message>
+        <source>Base Start</source>
+        <translation>Start de base</translation>
+    </message>
+    <message>
+        <source>This Start</source>
+        <translation>Start de ce lancement</translation>
+    </message>
+    <message>
+        <source>Set as Base Seed…</source>
+        <translation>Choisir comme seed de base…</translation>
+    </message>
+    <message>
+        <source>Base Seed</source>
+        <translation>Seed de base</translation>
+    </message>
+    <message>
+        <source>Seed</source>
+        <translation>Seed</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Date</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>Frames %1–%2</source>
+        <translation>Frames %1–%2</translation>
     </message>
 </context>
 <context>
