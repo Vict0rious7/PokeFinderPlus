@@ -7431,8 +7431,8 @@ Profile is missing or has an incompatible SHA cache.</source>
 <context>
     <name>SeedFinder6</name>
     <message>
-        <source>Seed Finder Gen 6</source>
-        <translation>Recherche de seed Gen 6</translation>
+        <source>Gen 6 Seed Finder (IVs)</source>
+        <translation>Recherche de seed Gen 6 (IV)</translation>
     </message>
     <message>
         <source>Settings</source>

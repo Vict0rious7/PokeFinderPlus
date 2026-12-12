@@ -229,7 +229,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
 {
     setAttribute(Qt::WA_QuitOnClose, false);
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(tr("Seed Finder Gen 6"));
+    setWindowTitle(tr("Gen 6 Seed Finder (IVs)")); // as its button, and as Gen 6 Seed Finder (Save)
 
     auto *layout = new QVBoxLayout(this);
 
