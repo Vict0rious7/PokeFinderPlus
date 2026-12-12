@@ -757,6 +757,13 @@ void SeedFinder6::openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QS
     // The fossils' IVs straight from their stats (Gen 6 base stats), as retailrng does with an online calculator
     auto *calculator = new IVCalculator();
     calculator->setGame(Game::Gen6);
+    // PokeFinderPlus: on the fossil and level picked here, so they aren't asked twice
+    const StaticTemplate6 *fossil = Encounters6::getStaticEncounter(fossilGame(game->currentIndex()), fossilCategory(game->currentIndex()),
+                                                                    pokemon->currentData().toInt());
+    if (fossil)
+    {
+        calculator->setPokemon(fossil->getSpecie(), fossil->getLevel());
+    }
     connect(calculator, &IVCalculator::ivsCalculated, this, [this, exact, upper](std::array<std::vector<u8>, 6> ivs) {
         if (std::ranges::any_of(ivs, [](const std::vector<u8> &values) { return values.empty(); }))
         {
