@@ -30,7 +30,11 @@ class SeedSearcher6Test : public QObject
 private slots:
     void fullSearch_data();
     void fullSearch();
+    void rangedSearch_data();
+    void rangedSearch();
     void quickSearch();
+    void characteristic();
+    void timerTarget();
     void invalid();
 };
 

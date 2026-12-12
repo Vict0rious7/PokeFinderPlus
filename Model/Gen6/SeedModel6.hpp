@@ -24,9 +24,16 @@
 
 #include <Core/Gen6/Searchers/SeedSearcher6.hpp>
 #include <Model/TableModel.hpp>
+#include <QSortFilterProxyModel>
+#include <optional>
+
+class StaticTemplate6;
 
 /**
- * @brief Initial seeds found from IVs. Quick search rows also show the boot time since the base seed (1 seed = 1 ms).
+ * @brief Initial seeds found from IVs, with the traits of each Pokemon. Quick search rows also show the boot time since the base
+ * seed (1 seed = 1 ms).
+ *
+ * Qt::UserRole gives the sort key of a cell: numbers for seeds, frames, gaps and times, the shown text otherwise.
  */
 class SeedModel6 final : public TableModel<SeedResult6>
 {
@@ -41,13 +48,51 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
 
     /**
-     * @brief Quick search: shows one frame and the time since \p base; full search: two frames
+     * @brief Quick search: one Pokemon and the time since \p base; full search: two Pokemon. \p pokemon names the abilities.
      */
-    void setQuick(bool quick, u32 base);
+    void setSearch(bool quick, u32 base, const StaticTemplate6 *pokemon);
+
+    /// Milliseconds of boot time between the base seed and \p seed (quick search)
+    u32 timeSinceBase(u32 seed) const
+    {
+        return seed - base;
+    }
+
+    bool isQuick() const
+    {
+        return quick;
+    }
 
 private:
+    const StaticTemplate6 *pokemon = nullptr;
     u32 base = 0;
     bool quick = false;
+};
+
+/**
+ * @brief Sorts SeedModel6 by value and keeps the rows whose traits (and quick search time) fit the filters
+ */
+class SeedProxyModel6 final : public QSortFilterProxyModel
+{
+    Q_OBJECT
+public:
+    SeedProxyModel6(QObject *parent, SeedModel6 *model);
+
+    /**
+     * @brief Sets the filters and filters the rows again
+     *
+     * @param traits Traits of Pokemon 1 and 2 (255 = any)
+     * @param time Inclusive range of milliseconds since the base seed (quick search), or none
+     */
+    void setFilters(const std::array<SeedTraits6, 2> &traits, std::optional<std::pair<u32, u32>> time);
+
+protected:
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
+
+private:
+    SeedModel6 *model;
+    std::array<SeedTraits6, 2> traits { };
+    std::optional<std::pair<u32, u32>> time;
 };
 
 #endif // SEEDMODEL6_HPP

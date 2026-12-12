@@ -6714,6 +6714,45 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
 </context>
 <context>
+    <name>QObject</name>
+    <message>
+        <source>HP</source>
+        <translation>PV</translation>
+    </message>
+    <message>
+        <source>Atk</source>
+        <translation>Att</translation>
+    </message>
+    <message>
+        <source>Def</source>
+        <translation>Déf</translation>
+    </message>
+    <message>
+        <source>SpA</source>
+        <translation>Att Spé</translation>
+    </message>
+    <message>
+        <source>SpD</source>
+        <translation>Déf Spé</translation>
+    </message>
+    <message>
+        <source>Spe</source>
+        <translation>Vit</translation>
+    </message>
+    <message>
+        <source>IV Calculator</source>
+        <translation>Calculateur d'IV</translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation>à</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>Tous</translation>
+    </message>
+</context>
+<context>
     <name>Raids</name>
     <message>
         <source>Gen 8 Raids</source>
@@ -7379,6 +7418,208 @@ Profile is missing or has an incompatible SHA cache.</source>
         <location filename="../Gen4/Tools/SearchCoinFlips.cpp" line="112"/>
         <source>Possible Results: %1</source>
         <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SeedFinder6</name>
+    <message>
+        <source>Seed Finder Gen 6</source>
+        <translation>Recherche de seed Gen 6</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>X / Y</source>
+        <translation>X / Y</translation>
+    </message>
+    <message>
+        <source>Omega Ruby / Alpha Sapphire</source>
+        <translation>Rubis Oméga / Saphir Alpha</translation>
+    </message>
+    <message>
+        <source>Full search (two Pokemon, all seeds)</source>
+        <translation>Recherche complète (deux Pokémon, toutes les seeds)</translation>
+    </message>
+    <message>
+        <source>Quick search (one Pokemon, from a base seed)</source>
+        <translation>Recherche rapide (un Pokémon, depuis une seed de base)</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Jeu</translation>
+    </message>
+    <message>
+        <source>Pokemon</source>
+        <translation>Pokémon</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Recherche</translation>
+    </message>
+    <message>
+        <source>Pokemon 1</source>
+        <translation>Pokémon 1</translation>
+    </message>
+    <message>
+        <source>Pokemon 2</source>
+        <translation>Pokémon 2</translation>
+    </message>
+    <message>
+        <source>Min IVs</source>
+        <translation>IV min</translation>
+    </message>
+    <message>
+        <source>Max IVs</source>
+        <translation>IV max</translation>
+    </message>
+    <message>
+        <source>Frames</source>
+        <translation>Frames</translation>
+    </message>
+    <message>
+        <source>Gap after Pokemon 1</source>
+        <translation>Écart après le Pokémon 1</translation>
+    </message>
+    <message>
+        <source>Frame 1 +</source>
+        <translation>Frame 1 +</translation>
+    </message>
+    <message>
+        <source>One Pokemon after a later boot</source>
+        <translation>Un Pokémon après un lancement ultérieur</translation>
+    </message>
+    <message>
+        <source>Base seed</source>
+        <translation>Seed de base</translation>
+    </message>
+    <message>
+        <source> h</source>
+        <translation> h</translation>
+    </message>
+    <message>
+        <source>How long after the base seed's boot to look (1 seed per millisecond). Gen 6 GPU Tools uses about 18.6 h.</source>
+        <translation>Durée à parcourir après le lancement de la seed de base (1 seed par milliseconde). Gen 6 GPU Tools utilise environ 18,6 h.</translation>
+    </message>
+    <message>
+        <source>Search up to</source>
+        <translation>Chercher jusqu'à</translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation>Filtres</translation>
+    </message>
+    <message>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>Gender</source>
+        <translation>Sexe</translation>
+    </message>
+    <message>
+        <source>Characteristic</source>
+        <translation>Caractère</translation>
+    </message>
+    <message>
+        <source>h:mm:ss.zzz</source>
+        <translation>h:mm:ss.zzz</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>Time since base seed</source>
+        <translation>Temps depuis la seed de base</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>retailrng's fossil method; frames as in poke6-seed-finder.</source>
+        <translation>Méthode des fossiles de retailrng ; frames comme dans poke6-seed-finder.</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>Tous</translation>
+    </message>
+    <message>
+        <source>Invalid settings</source>
+        <translation>Paramètres invalides</translation>
+    </message>
+    <message>
+        <source>Check the ranges: minimum &lt;= maximum, frames &lt;= %1, and Pokemon 2's frames start at least 6 after Pokemon 1's.</source>
+        <translation>Vérifiez les plages : minimum &lt;= maximum, frames &lt;= %1, et les frames du Pokémon 2 commencent au moins 6 après celles du Pokémon 1.</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus</source>
+        <translation>PokeTimerPlus</translation>
+    </message>
+    <message>
+        <source>Revival Beep</source>
+        <translation>Bip de la résurrection</translation>
+    </message>
+    <message>
+        <source>Path Cost</source>
+        <translation>Coût du trajet</translation>
+    </message>
+    <message>
+        <source>Static Advance</source>
+        <translation>Avance Static</translation>
+    </message>
+    <message>
+        <source>Target Frame</source>
+        <translation>Frame cible</translation>
+    </message>
+</context>
+<context>
+    <name>SeedModel6</name>
+    <message>
+        <source>Seed</source>
+        <translation>Seed</translation>
+    </message>
+    <message>
+        <source>Frame</source>
+        <translation>Frame</translation>
+    </message>
+    <message>
+        <source>Frame 1</source>
+        <translation>Frame 1</translation>
+    </message>
+    <message>
+        <source>Time since base seed</source>
+        <translation>Temps depuis la seed de base</translation>
+    </message>
+    <message>
+        <source>Frame 2</source>
+        <translation>Frame 2</translation>
+    </message>
+    <message>
+        <source>Gap</source>
+        <translation>Écart</translation>
+    </message>
+    <message>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>Gender</source>
+        <translation>Sexe</translation>
+    </message>
+    <message>
+        <source>Characteristic</source>
+        <translation>Caractère</translation>
     </message>
 </context>
 <context>

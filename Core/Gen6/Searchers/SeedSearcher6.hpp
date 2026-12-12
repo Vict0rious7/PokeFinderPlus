@@ -26,17 +26,55 @@
 #include <Core/Parents/Searchers/SearcherBase.hpp>
 #include <array>
 
+class StaticTemplate6;
+
 /**
  * @brief One initial seed found from IVs
  *
  * Frames follow poke6-seed-finder: frame f means the IVs are MT outputs 63 + f .. 68 + f
  * (60 + 1 + EC + PID before them).
  */
+struct SeedTraits6 // PokeFinderPlus
+{
+    u8 nature = 255;
+    u8 ability = 255; ///< Generator ability index (0 or 1)
+    u8 gender = 255; ///< 0 male, 1 female, 2 genderless
+    u8 characteristic = 255; ///< Translator's characteristic index: highest IV (ties from EC % 6) * 5 + that IV % 5
+
+    /// True if every trait set in \p filter (255 = any) is the same here
+    bool fits(const SeedTraits6 &filter) const
+    {
+        auto same = [](u8 value, u8 wanted) { return wanted == 255 || value == wanted; };
+        return same(nature, filter.nature) && same(ability, filter.ability) && same(gender, filter.gender)
+            && same(characteristic, filter.characteristic);
+    }
+};
+
 struct SeedResult6
 {
     u32 seed;
     u32 frame1;
     u32 frame2; ///< 0 in a quick search (one Pokemon)
+    std::array<SeedTraits6, 2> traits { }; ///< From the Gen 6 Static generator when the search has a Pokemon, else 255
+};
+
+/**
+ * @brief Settings of a full search: IV ranges, frame 2 as a window or as a gap after frame 1, trait filter
+ */
+struct FullSearch6
+{
+    std::array<u8, 6> min1 { };
+    std::array<u8, 6> max1 { };
+    std::pair<u32, u32> frame1 { };
+    std::array<u8, 6> min2 { };
+    std::array<u8, 6> max2 { };
+    std::pair<u32, u32> frame2 { }; ///< Inclusive window, starting at least 6 frames after frame1's end (window mode)
+    bool gap = false; ///< Frame 2 = frame 1 + gapFrames +- tolerance instead of the frame2 window
+    u32 gapFrames = 0; ///< In MT outputs: timer frames + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS
+    u32 tolerance = 0;
+    const StaticTemplate6 *pokemon = nullptr; ///< Template for the traits and the filter below (nullptr: neither)
+    std::array<SeedTraits6, 2> filter { }; ///< Traits each Pokemon must have (255 = any)
+    std::pair<u32, u32> seedHigh { 0, 0x10000 }; ///< Range of the seed's upper 16 bits, right-open
 };
 
 /**
@@ -49,8 +87,34 @@ struct SeedResult6
 class SeedSearcher6 : public SearcherBase<SeedResult6>
 {
 public:
-    /// Largest frame accepted (as in poke6-seed-finder)
-    static constexpr u32 MAX_FRAME = 3000;
+    /// Largest frame accepted (poke6-seed-finder: 3000)
+    static constexpr u32 MAX_FRAME = 6000; // PokeFinderPlus
+
+    /// MT outputs one Gen 6 gift/fossil generation draws (Static generator, always-synced template): EC, PID, 6 IVs, ability,
+    /// nature, gender. Two revivals T timer frames apart are T + FOSSIL_DRAWS frames apart here.
+    static constexpr u32 FOSSIL_DRAWS = 11;
+
+    /// Frames the revival scene loses against the timer (2DS, X, 2026-12-12: 14 and 16 on boot 11, 16 on boot 2; the same over
+    /// 1200 and 60000 timer frames). Two revivals T timer frames apart with no menu between are T + FOSSIL_DRAWS -
+    /// REVIVAL_SCENE_LOSS frames apart, +- 3.
+    static constexpr u32 REVIVAL_SCENE_LOSS = 15;
+
+    /// Static window advance (with the template's delay as its Offset) of the Pokemon whose IVs are at seed finder frame \p frame
+    static u32 staticAdvance(const StaticTemplate6 &pokemon, u32 frame);
+
+    /**
+     * @brief PokeTimerPlus frame to revive the Pokemon of Static advance \p target on, after the revival read at Static advance
+     * \p read on timer frame \p beep
+     *
+     * The MT runs one output per timer frame except the read revival's FOSSIL_DRAWS, and \p cost frames are lost between the two
+     * revivals (scene + menu path; 2DS: 162 +- 2.5 with a buttons-only path).
+     *
+     * @return Timer frame, negative if \p target comes too early
+     */
+    static constexpr s64 timerTarget(u32 target, u32 read, u32 beep, u32 cost)
+    {
+        return static_cast<s64>(target) - read - FOSSIL_DRAWS + beep + cost;
+    }
 
     SeedSearcher6() = default;
 
@@ -70,6 +134,18 @@ public:
                          std::pair<u32, u32> frame2, std::pair<u32, u32> seedHigh = { 0, 0x10000 });
 
     /**
+     * @brief Starts a full search with IV ranges, an optional frame gap and an optional trait filter
+     *
+     * Every pair of matching frames is a row (several per seed are possible with ranges).
+     *
+     * @param threads Number of threads
+     * @param settings Search settings
+     *
+     * @return false if the settings are invalid
+     */
+    bool startFullSearch(int threads, const FullSearch6 &settings);
+
+    /**
      * @brief Starts a quick search of \p count seeds from \p baseSeed
      *
      * @param threads Number of threads
@@ -78,16 +154,20 @@ public:
      * @param ivMin Minimum IVs of the Pokemon
      * @param ivMax Maximum IVs of the Pokemon
      * @param frame Inclusive frame range
+     * @param pokemon Template for the traits of each row (nullptr: none)
+     *
+     * Every matching frame of a seed is a row (PokeFinderPlus; GPU Tools keeps the first).
      *
      * @return false if the range is invalid
      */
     bool startQuickSearch(int threads, u32 baseSeed, u32 count, const std::array<u8, 6> &ivMin, const std::array<u8, 6> &ivMax,
-                          std::pair<u32, u32> frame);
+                          std::pair<u32, u32> frame, const StaticTemplate6 *pokemon = nullptr);
 
 private:
-    void fullSearch(u32 ivs1, std::pair<u32, u32> frame1, u32 ivs2, std::pair<u32, u32> frame2, std::pair<u32, u32> seedHigh);
+    void fullSearch(FullSearch6 settings);
 
-    void quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin, std::array<u8, 6> ivMax, std::pair<u32, u32> frame);
+    void quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin, std::array<u8, 6> ivMax, std::pair<u32, u32> frame,
+                     const StaticTemplate6 *pokemon);
 };
 
 #endif // SEEDSEARCHER6_HPP

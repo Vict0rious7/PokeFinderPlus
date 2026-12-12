@@ -29,12 +29,16 @@
 #include <vector>
 
 class QComboBox;
+class QDoubleSpinBox;
+class QFormLayout;
+class QLineEdit;
 class QProgressBar;
 class QPushButton;
 class QRadioButton;
 class QSpinBox;
 class QStackedWidget;
 class SeedModel6;
+class SeedProxyModel6;
 class SeedSearcher6;
 class TableView;
 class TextBox;
@@ -52,16 +56,25 @@ public:
 
 private:
     QComboBox *game;
+    QComboBox *pokemon; // PokeFinderPlus: fossil of both searches (traits)
     QRadioButton *full;
     QRadioButton *quick;
-    QStackedWidget *pages;
+    QWidget *fullPage;
+    QWidget *quickPage;
 
-    std::array<QSpinBox *, 6> ivs1;
-    std::array<QSpinBox *, 6> ivs2;
+    // PokeFinderPlus: IV ranges, frame 2 as a gap
+    std::array<QSpinBox *, 6> ivs1Min;
+    std::array<QSpinBox *, 6> ivs1Max;
+    std::array<QSpinBox *, 6> ivs2Min;
+    std::array<QSpinBox *, 6> ivs2Max;
     QSpinBox *frame1Min;
     QSpinBox *frame1Max;
+    QComboBox *frame2Mode;
+    QStackedWidget *frame2Pages;
     QSpinBox *frame2Min;
     QSpinBox *frame2Max;
+    QSpinBox *gap;
+    QSpinBox *tolerance;
 
     TextBox *baseSeed;
     std::array<QSpinBox *, 6> ivMin;
@@ -70,15 +83,50 @@ private:
     QSpinBox *quickMax;
     QSpinBox *hours;
 
+    // PokeFinderPlus: filters of the results (traits per Pokemon, quick search time since the base seed)
+    QFormLayout *filterForm;
+    QWidget *filter1;
+    QWidget *filter2;
+    QWidget *timeRow;
+    std::array<QComboBox *, 2> natureFilter;
+    std::array<QComboBox *, 2> abilityFilter;
+    std::array<QComboBox *, 2> genderFilter;
+    std::array<QComboBox *, 2> characteristicFilter;
+    QLineEdit *time;
+    QDoubleSpinBox *timeWindow;
+
+    // PokeFinderPlus: PokeTimerPlus frame of an aimed revival after the quick search row's revival
+    QWidget *timerBox;
+    QSpinBox *beep;
+    QSpinBox *pathCost;
+    TextBox *staticTarget;
+    QLineEdit *timerFrame;
+
     QPushButton *search;
     QPushButton *cancel;
     QProgressBar *progress;
     SeedModel6 *model;
+    SeedProxyModel6 *proxy;
     TableView *table;
     SeedSearcher6 *running = nullptr; // search in progress, stopped if the window closes
 
 private slots:
     void gameChanged(int index);
+
+    /// Fills the ability filters with the fossil's abilities
+    void pokemonChanged(int index);
+
+    /// Shows the inputs and filters of the full or quick search
+    void modeChanged();
+
+    /// Column widths of the current search's columns
+    void fitColumns();
+
+    /// PokeTimerPlus frame from the selected row's frame and the Static advance typed
+    void timerChanged();
+
+    /// Applies the filters to the results
+    void filtersChanged();
 
     void startSearch();
 
