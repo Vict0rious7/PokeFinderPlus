@@ -4294,15 +4294,15 @@ Profile is missing or has an incompatible SHA cache.</source>
     <name>IVCalculator</name>
     <message>
         <source>IV Calculator</source>
-        <translation type="unfinished"></translation>
+        <translation>Calculateur d&apos;IV</translation>
     </message>
     <message>
         <source>Settings</source>
-        <translation type="unfinished"></translation>
+        <translation>Paramètres</translation>
     </message>
     <message>
         <source>Pokémon</source>
-        <translation type="unfinished"></translation>
+        <translation>Pokémon</translation>
     </message>
     <message>
         <source>Nature</source>
@@ -4310,7 +4310,7 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
     <message>
         <source>Characteristic</source>
-        <translation type="unfinished"></translation>
+        <translation>Caractère</translation>
     </message>
     <message>
         <source>Hidden Power</source>
@@ -4323,7 +4323,7 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
     <message>
         <source>Find IVs</source>
-        <translation type="unfinished"></translation>
+        <translation>Calculer les IV</translation>
     </message>
     <message>
         <source>HP</source>
@@ -4347,101 +4347,121 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
     <message>
         <source>Spe</source>
-        <translation type="unfinished"></translation>
+        <translation>Vitesse</translation>
     </message>
     <message>
         <source>Results</source>
-        <translation type="unfinished"></translation>
+        <translation>Résultats</translation>
     </message>
     <message>
         <source>Information</source>
-        <translation type="unfinished"></translation>
+        <translation>Informations</translation>
     </message>
     <message>
         <source>Base HP</source>
-        <translation type="unfinished"></translation>
+        <translation>PV de base</translation>
     </message>
     <message>
         <source>Base Atk</source>
-        <translation type="unfinished"></translation>
+        <translation>Attaque de base</translation>
     </message>
     <message>
         <source>Base Def</source>
-        <translation type="unfinished"></translation>
+        <translation>Déf de base</translation>
     </message>
     <message>
         <source>Base SpA</source>
-        <translation type="unfinished"></translation>
+        <translation>Attaque spé de base</translation>
     </message>
     <message>
         <source>Base SpD</source>
-        <translation type="unfinished"></translation>
+        <translation>Déf spé de base</translation>
     </message>
     <message>
         <source>Base Spe</source>
-        <translation type="unfinished"></translation>
+        <translation>Vitesse de base</translation>
     </message>
     <message>
         <location filename="../Util/IVCalculator.cpp" line="44"/>
         <source>Next level may not be completely accurate without specifying a nature</source>
-        <translation type="unfinished"></translation>
+        <translation>Le niveau suivant peut être imprécis sans la nature</translation>
     </message>
     <message>
         <location filename="../Util/IVCalculator.cpp" line="77"/>
         <source>Invalid</source>
-        <translation type="unfinished"></translation>
+        <translation>Invalide</translation>
     </message>
     <message>
         <source>Altform</source>
-        <translation type="unfinished"></translation>
+        <translation>Forme</translation>
     </message>
     <message>
         <source>Level</source>
-        <translation type="unfinished"></translation>
+        <translation>Niveau</translation>
     </message>
     <message>
         <source>Speed</source>
-        <translation type="unfinished"></translation>
+        <translation>Vitesse</translation>
     </message>
     <message>
         <source>Add row</source>
-        <translation type="unfinished"></translation>
+        <translation>Ajouter une ligne</translation>
     </message>
     <message>
         <source>Remove row</source>
-        <translation type="unfinished"></translation>
+        <translation>Retirer une ligne</translation>
     </message>
     <message>
         <source>Game</source>
-        <translation type="unfinished"></translation>
+        <translation>Jeu</translation>
     </message>
     <message>
         <source>Heartgold/Soulsilver</source>
-        <translation type="unfinished"></translation>
+        <translation>Or HeartGold/Argent SoulSilver</translation>
     </message>
     <message>
         <source>Sword/Shield</source>
-        <translation type="unfinished"></translation>
+        <translation>Épée/Bouclier</translation>
     </message>
     <message>
         <source>Brilliant Diamond/Shining Pearl</source>
-        <translation type="unfinished"></translation>
+        <translation>Diamant Étincelant/Perle Scintillante</translation>
     </message>
     <message>
         <source>Emerald/RS/FRLG</source>
-        <translation type="unfinished"></translation>
+        <translation>Émeraude/RS/RFVF</translation>
     </message>
     <message>
         <source>Diamond/Pearl/Platinum</source>
-        <translation type="unfinished"></translation>
+        <translation>Diamant/Perle/Platine</translation>
     </message>
     <message>
         <source>Black/White/Black 2/White 2</source>
-        <translation type="unfinished"></translation>
+        <translation>Noir/Blanc/Noir 2/Blanc 2</translation>
     </message>
     <message>
         <source>Next level</source>
-        <translation type="unfinished"></translation>
+        <translation>Niveau suivant</translation>
+    </message>
+    <message>
+        <source>X/Y/Omega Ruby/Alpha Sapphire</source>
+        <translation>X/Y/Rubis Oméga/Saphir Alpha</translation>
+    </message>
+    <message>
+        <source>KOs</source>
+        <translation>K.O.</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>No IVs fit row %1</source>
+        <translation>Aucun IV ne correspond à la ligne %1</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
     </message>
 </context>
 <context>
