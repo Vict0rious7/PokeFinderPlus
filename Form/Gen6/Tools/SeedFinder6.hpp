@@ -28,6 +28,7 @@
 #include <array>
 #include <vector>
 
+class ComboBoxProxy;
 class QComboBox;
 class QDateEdit;
 class QDoubleSpinBox;
@@ -112,10 +113,10 @@ private:
     QWidget *filter1;
     QWidget *filter2;
     QWidget *timeRow;
-    std::array<QComboBox *, 2> natureFilter;
+    std::array<ComboBoxProxy *, 2> natureFilter; // sorted as in the other windows
     std::array<QComboBox *, 2> abilityFilter;
     std::array<QComboBox *, 2> genderFilter;
-    std::array<QComboBox *, 2> characteristicFilter;
+    std::array<ComboBoxProxy *, 2> characteristicFilter;
     QLineEdit *time;
     QDoubleSpinBox *timeWindow;
 
@@ -167,9 +168,10 @@ private slots:
     void startSearch();
 
     /**
-     * @brief Opens the IV calculator on Gen 6; its result fills \p exact (lowest possible IVs), and \p upper with the highest if given
+     * @brief Opens the IV calculator on Gen 6; its result fills \p exact (lowest possible IVs), \p upper with the highest if given,
+     * and the nature and characteristic filters of Pokemon \p filter (0 or 1) with what was typed in it
      */
-    void openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QSpinBox *, 6> *upper);
+    void openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QSpinBox *, 6> *upper, int filter);
 };
 
 #endif // SEEDFINDER6_HPP

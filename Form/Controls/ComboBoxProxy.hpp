@@ -131,14 +131,15 @@ public:
     bool lessThan(const QModelIndex &source_left, const QModelIndex &source_right) const override
     {
         static const QString NONE = tr("None");
+        static const QString ANY = tr("Any"); // PokeFinderPlus: "Any" of a filter stays first too
         QString left = source_left.data().toString();
         QString right = source_right.data().toString();
 
-        if (left == NONE)
+        if (left == NONE || left == ANY) // PokeFinderPlus
         {
             return true;
         }
-        else if (right == NONE)
+        else if (right == NONE || right == ANY) // PokeFinderPlus
         {
             return false;
         }

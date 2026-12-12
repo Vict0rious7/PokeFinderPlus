@@ -358,7 +358,8 @@ void IVCalculator::findIVs()
                                          .arg(nextLevel[5]));
 
     emit ivsCalculated(ivs);
-    emit pokemonCalculated(specie, ui->comboBoxNature->currentIndex() - 1, *std::min_element(levels.begin(), levels.end()));
+    emit pokemonCalculated(specie, ui->comboBoxNature->currentIndex() - 1, *std::min_element(levels.begin(), levels.end()),
+                           characteristic == 255 ? -1 : characteristic); // PokeFinderPlus: characteristic
 }
 
 void IVCalculator::gameIndexChanged(int index)

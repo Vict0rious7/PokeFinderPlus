@@ -362,6 +362,10 @@
         <source>None</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Any</source>
+        <translation>Tous</translation>
+    </message>
 </context>
 <context>
     <name>DenMap</name>
