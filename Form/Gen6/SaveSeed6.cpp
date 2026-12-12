@@ -338,8 +338,10 @@ void SaveSeed6::inputsChanged()
     bool second = ui->checkBoxPokemon2->isChecked();
     for (QWidget *widget : ui->groupBoxFilters->findChildren<QWidget *>())
     {
-        if (widget->objectName().endsWith("2") || widget->objectName().contains("2_") || widget->objectName().startsWith("labelIVs2")
-            || widget == ui->textBoxSecondTime || widget == ui->spinBoxSecondSpread)
+        // Pokemon 2's column: names ending in 2, stats spinBoxStat2_<stat> (not spinBoxStat1_2, Pokemon 1's Def)
+        QString name = widget->objectName();
+        bool column2 = name.startsWith("spinBoxStat") ? name.startsWith("spinBoxStat2_") : name.endsWith("2");
+        if (column2 || widget == ui->textBoxSecondTime || widget == ui->spinBoxSecondSpread)
         {
             if (widget != ui->checkBoxPokemon2)
             {
