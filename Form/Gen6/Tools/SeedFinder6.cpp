@@ -101,11 +101,20 @@ namespace
             boxes[i]->setObjectName(QString("%1%2").arg(name).arg(i));
             grid->addWidget(boxes[i], 1, i);
         }
+        // The button, or an empty space as wide, so that the Min and Max rows' boxes line up
+        auto *button = new QPushButton(QObject::tr("IV Calculator"));
+        grid->addWidget(button, 1, 6);
         if (calculator)
         {
-            *calculator = new QPushButton(QObject::tr("IV Calculator"));
-            (*calculator)->setObjectName(QString("pushButton%1Calculator").arg(name));
-            grid->addWidget(*calculator, 1, 6);
+            button->setObjectName(QString("pushButton%1Calculator").arg(name));
+            *calculator = button;
+        }
+        else
+        {
+            QSizePolicy policy = button->sizePolicy();
+            policy.setRetainSizeWhenHidden(true);
+            button->setSizePolicy(policy);
+            button->hide();
         }
         return widget;
     }
@@ -325,6 +334,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
 
     quickPage = new QGroupBox(tr("One Pokemon after a later boot"));
     quickForm = new QFormLayout(quickPage);
+    quickForm->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint); // as compact as the full search's Pokemon boxes
     baseSeed = new TextBox;
     baseSeed->setObjectName("textBoxBaseSeed");
     baseSeed->setValues(InputType::Seed32Bit);
