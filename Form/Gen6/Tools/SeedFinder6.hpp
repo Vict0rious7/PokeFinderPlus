@@ -29,12 +29,16 @@
 #include <vector>
 
 class QComboBox;
+class QDoubleSpinBox;
+class QFormLayout;
+class QLineEdit;
 class QProgressBar;
 class QPushButton;
 class QRadioButton;
 class QSpinBox;
 class QStackedWidget;
 class SeedModel6;
+class SeedProxyModel6;
 class SeedSearcher6;
 class TableView;
 class TextBox;
@@ -52,20 +56,17 @@ public:
 
 private:
     QComboBox *game;
+    QComboBox *pokemon; // PokeFinderPlus: fossil of both searches (traits)
     QRadioButton *full;
     QRadioButton *quick;
-    QStackedWidget *pages;
+    QWidget *fullPage;
+    QWidget *quickPage;
 
-    // PokeFinderPlus: IV ranges, frame 2 as a gap, nature/ability filter
-    QComboBox *pokemon;
+    // PokeFinderPlus: IV ranges, frame 2 as a gap
     std::array<QSpinBox *, 6> ivs1Min;
     std::array<QSpinBox *, 6> ivs1Max;
     std::array<QSpinBox *, 6> ivs2Min;
     std::array<QSpinBox *, 6> ivs2Max;
-    QComboBox *nature1;
-    QComboBox *nature2;
-    QComboBox *ability1;
-    QComboBox *ability2;
     QSpinBox *frame1Min;
     QSpinBox *frame1Max;
     QComboBox *frame2Mode;
@@ -82,18 +83,40 @@ private:
     QSpinBox *quickMax;
     QSpinBox *hours;
 
+    // PokeFinderPlus: filters of the results (traits per Pokemon, quick search time since the base seed)
+    QFormLayout *filterForm;
+    QWidget *filter1;
+    QWidget *filter2;
+    QWidget *timeRow;
+    std::array<QComboBox *, 2> natureFilter;
+    std::array<QComboBox *, 2> abilityFilter;
+    std::array<QComboBox *, 2> genderFilter;
+    std::array<QComboBox *, 2> characteristicFilter;
+    QLineEdit *time;
+    QDoubleSpinBox *timeWindow;
+
     QPushButton *search;
     QPushButton *cancel;
     QProgressBar *progress;
     SeedModel6 *model;
+    SeedProxyModel6 *proxy;
     TableView *table;
     SeedSearcher6 *running = nullptr; // search in progress, stopped if the window closes
 
 private slots:
     void gameChanged(int index);
 
-    /// Fills the ability boxes with the fossil's abilities
+    /// Fills the ability filters with the fossil's abilities
     void pokemonChanged(int index);
+
+    /// Shows the inputs and filters of the full or quick search
+    void modeChanged();
+
+    /// Column widths of the current search's columns
+    void fitColumns();
+
+    /// Applies the filters to the results
+    void filtersChanged();
 
     void startSearch();
 

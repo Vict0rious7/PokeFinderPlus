@@ -77,6 +77,27 @@ namespace
         }
     }
 
+    /// Characteristic written out from the games' rule: highest IV in the order HP, Atk, Def, Spe, SpA, SpD, ties from EC % 6
+    u8 characteristicOf(u32 ec, const std::array<u8, 6> &ivs)
+    {
+        constexpr int stat[6] = { 0, 1, 2, 5, 3, 4 }; // game order -> index in HP, Atk, Def, SpA, SpD, Spe
+        int best = ec % 6;
+        for (int i = 1; i < 6; i++)
+        {
+            int k = (ec % 6 + i) % 6;
+            if (ivs[stat[k]] > ivs[stat[best]])
+            {
+                best = k;
+            }
+        }
+        return static_cast<u8>(best * 5 + ivs[stat[best]] % 5);
+    }
+
+    SeedTraits6 traitsOf(const State6 &state)
+    {
+        return { state.getNature(), state.getAbility(), state.getGender(), state.getCharacteristic() };
+    }
+
     std::vector<SeedResult6> run(SeedSearcher6 &searcher)
     {
         std::vector<SeedResult6> results;
@@ -171,10 +192,9 @@ void SeedSearcher6Test::rangedSearch()
     settings.gapFrames = 1200 + SeedSearcher6::FOSSIL_DRAWS;
     settings.tolerance = 8;
     settings.pokemon = Encounters6::getStaticEncounter(Game::X, 4, 2);
-    settings.nature1 = fossil1.getNature();
-    settings.nature2 = fossil2.getNature();
-    settings.ability1 = fossil1.getAbility();
-    settings.ability2 = fossil2.getAbility();
+    settings.filter = { traitsOf(fossil1), traitsOf(fossil2) };
+    QCOMPARE(fossil1.getCharacteristic(), characteristicOf(fossil1.getEC(), fossil1.getIVs()));
+    QCOMPARE(fossil2.getCharacteristic(), characteristicOf(fossil2.getEC(), fossil2.getIVs()));
     settings.seedHigh = { seed >> 16, (seed >> 16) + 1 };
 
     SeedSearcher6 searcher;
@@ -197,9 +217,15 @@ void SeedSearcher6Test::rangedSearch()
     {
         QVERIFY(fits(ivsAt(r.seed, r.frame1), settings.min1, settings.max1));
         QVERIFY(fits(ivsAt(r.seed, r.frame2), settings.min2, settings.max2));
-        QCOMPARE(r.nature1, fossil1.getNature());
-        QCOMPARE(r.nature2, fossil2.getNature());
-        QCOMPARE(fossilAt(r.seed, r.frame1).getNature(), fossil1.getNature());
+        for (int i = 0; i < 2; i++)
+        {
+            const State6 expected = fossilAt(r.seed, i == 0 ? r.frame1 : r.frame2);
+            QCOMPARE(r.traits[i].nature, expected.getNature());
+            QCOMPARE(r.traits[i].ability, expected.getAbility());
+            QCOMPARE(r.traits[i].gender, expected.getGender());
+            QCOMPARE(r.traits[i].characteristic, characteristicOf(expected.getEC(), expected.getIVs()));
+            QVERIFY(r.traits[i].fits(settings.filter[i]));
+        }
         if (gap)
         {
             QVERIFY(r.frame2 + 8 >= r.frame1 + settings.gapFrames && r.frame2 <= r.frame1 + settings.gapFrames + 8);
@@ -208,14 +234,15 @@ void SeedSearcher6Test::rangedSearch()
     }
     QVERIFY(found);
 
-    // Without the nature filter the same search keeps the seed (natures still shown)
-    settings.nature1 = settings.nature2 = settings.ability1 = settings.ability2 = 255;
+    // Without the filter the same search keeps the seed (traits still shown)
+    settings.filter = { };
     SeedSearcher6 any;
     QVERIFY(any.startFullSearch(4, settings));
     found = false;
     for (const auto &r : run(any))
     {
-        found |= r.seed == seed && r.frame1 == frame1 && r.frame2 == frame2 && r.nature1 == fossil1.getNature();
+        found |= r.seed == seed && r.frame1 == frame1 && r.frame2 == frame2 && r.traits[0].nature == fossil1.getNature()
+            && r.traits[1].characteristic == fossil2.getCharacteristic();
     }
     QVERIFY(found);
 }
@@ -227,14 +254,21 @@ void SeedSearcher6Test::quickSearch()
     std::array<u8, 6> ivs = ivsAt(seed, 700);
 
     SeedSearcher6 searcher;
-    QVERIFY(searcher.startQuickSearch(3, base, 200000, ivs, ivs, { 600, 800 }));
+    const StaticTemplate6 *aerodactyl = Encounters6::getStaticEncounter(Game::X, 4, 2);
+    QVERIFY(searcher.startQuickSearch(3, base, 200000, ivs, ivs, { 600, 800 }, aerodactyl));
     auto results = run(searcher);
     bool found = false;
     for (const auto &r : results)
     {
         QVERIFY(r.seed >= base && r.seed < base + 200000);
         QCOMPARE(ivsAt(r.seed, r.frame1), ivs);
-        found |= r.seed == seed && r.frame1 <= 700;
+        const State6 expected = fossilAt(r.seed, r.frame1);
+        QCOMPARE(r.traits[0].nature, expected.getNature());
+        QCOMPARE(r.traits[0].ability, expected.getAbility());
+        QCOMPARE(r.traits[0].gender, expected.getGender());
+        QCOMPARE(r.traits[0].characteristic, characteristicOf(expected.getEC(), expected.getIVs()));
+        QCOMPARE(r.traits[1].nature, u8(255));
+        found |= r.seed == seed && r.frame1 == 700; // every matching frame is a row, not only the first
     }
     QVERIFY(found);
 
@@ -251,6 +285,20 @@ void SeedSearcher6Test::quickSearch()
         found |= r.seed == seed;
     }
     QVERIFY(found);
+}
+
+void SeedSearcher6Test::characteristic()
+{
+    // Atk and Def both 31 (boot 2's second Aerodactyl, synthetic EC): the tie goes to the first stat from EC % 6
+    std::array<u8, 6> ivs = { 22, 31, 31, 27, 17, 2 };
+    QCOMPARE(characteristicOf(1, ivs), u8(1 * 5 + 1)); // Atk first: "Aime se démener"
+    QCOMPARE(characteristicOf(2, ivs), u8(2 * 5 + 1)); // Def first: "Sait encaisser les coups"
+    QCOMPARE(characteristicOf(3, ivs), u8(1 * 5 + 1)); // Spe, SpA, SpD, HP, then Atk
+    SeedTraits6 traits { 6, 1, 0, 11 };
+    QVERIFY(traits.fits({ }));
+    QVERIFY(traits.fits({ 255, 255, 255, 11 }));
+    QVERIFY(!traits.fits({ 255, 255, 255, 6 }));
+    QVERIFY(!traits.fits({ 255, 255, 1, 255 }));
 }
 
 void SeedSearcher6Test::invalid()

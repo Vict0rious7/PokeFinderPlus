@@ -269,8 +269,8 @@ namespace
         return frame + PRE_ADVANCE - 3 - (pokemon.getAlwaysSync() ? 0 : 60);
     }
 
-    /// Nature and ability of the Pokemon generated at \p frame, from the Gen 6 Static generator
-    std::pair<u8, u8> generate(const StaticTemplate6 &pokemon, u32 seed, u32 frame)
+    /// Traits of the Pokemon generated at \p frame, from the Gen 6 Static generator
+    SeedTraits6 traitsOf(const StaticTemplate6 &pokemon, u32 seed, u32 frame)
     {
         static const Profile6 profile("", pokemon.getVersion(), 0, 0, false);
         std::array<u8, 6> min { };
@@ -282,8 +282,8 @@ namespace
         powers.fill(true);
         StateFilter filter(255, 255, 255, 0, 255, 0, 255, 0, 255, true, min, max, natures, powers);
         StaticGenerator6 generator(advanceOf(pokemon, frame), 0, 0, Lead::None, false, pokemon, profile, filter);
-        auto states = generator.generate(seed);
-        return { states.front().getNature(), states.front().getAbility() };
+        const State6 state = generator.generate(seed).front();
+        return { state.getNature(), state.getAbility(), state.getGender(), state.getCharacteristic() };
     }
 }
 
@@ -342,7 +342,7 @@ bool SeedSearcher6::startFullSearch(int threads, const FullSearch6 &settings)
 }
 
 bool SeedSearcher6::startQuickSearch(int threads, u32 baseSeed, u32 count, const std::array<u8, 6> &ivMin, const std::array<u8, 6> &ivMax,
-                                     std::pair<u32, u32> frame)
+                                     std::pair<u32, u32> frame, const StaticTemplate6 *pokemon)
 {
     for (int i = 0; i < 6; i++)
     {
@@ -364,7 +364,7 @@ bool SeedSearcher6::startQuickSearch(int threads, u32 baseSeed, u32 count, const
     for (int i = 0; i < threads; i++)
     {
         threadContainer.emplace_back([=, this] {
-            quickSearch(baseSeed, count, ivMin, ivMax, frame);
+            quickSearch(baseSeed, count, ivMin, ivMax, frame, pokemon);
             activeThreads.fetch_sub(1);
         });
     }
@@ -449,14 +449,11 @@ void SeedSearcher6::fullSearch(FullSearch6 settings)
 
         if (settings.pokemon && !hits.empty())
         {
-            // Natures (and abilities) from the Static generator; drop the hits that don't fit the filter
+            // Traits from the Static generator; drop the hits that don't fit the filter
             std::erase_if(hits, [&settings](SeedResult6 &hit) {
-                auto [nature1, ability1] = generate(*settings.pokemon, hit.seed, hit.frame1);
-                auto [nature2, ability2] = generate(*settings.pokemon, hit.seed, hit.frame2);
-                hit.nature1 = nature1;
-                hit.nature2 = nature2;
-                return (settings.nature1 < 25 && nature1 != settings.nature1) || (settings.nature2 < 25 && nature2 != settings.nature2)
-                    || (settings.ability1 < 2 && ability1 != settings.ability1) || (settings.ability2 < 2 && ability2 != settings.ability2);
+                hit.traits[0] = traitsOf(*settings.pokemon, hit.seed, hit.frame1);
+                hit.traits[1] = traitsOf(*settings.pokemon, hit.seed, hit.frame2);
+                return !hit.traits[0].fits(settings.filter[0]) || !hit.traits[1].fits(settings.filter[1]);
             });
         }
 
@@ -469,11 +466,14 @@ void SeedSearcher6::fullSearch(FullSearch6 settings)
     }
 }
 
-void SeedSearcher6::quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin, std::array<u8, 6> ivMax, std::pair<u32, u32> frame)
+void SeedSearcher6::quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin, std::array<u8, 6> ivMax, std::pair<u32, u32> frame,
+                                const StaticTemplate6 *pokemon)
 {
+    // PokeFinderPlus: the full search's scan (every matching frame, not only the first) and the traits of each row
     auto mt = std::make_unique<MultiMT>();
+    const Ranges ranges(ivMin, ivMax);
     constexpr u32 block = 0x10000;
-    u32 iv[LANES];
+    std::array<std::vector<u32>, LANES> found;
     for (u64 b = index.fetch_add(1); b * block < count; b = index.fetch_add(1))
     {
         if (cancelled.load(std::memory_order_relaxed))
@@ -489,49 +489,24 @@ void SeedSearcher6::quickSearch(u32 baseSeed, u32 count, std::array<u8, 6> ivMin
             mt->init(seed);
             mt->reserve(PRE_ADVANCE + frame.second + 6);
             mt->discard(PRE_ADVANCE + frame.first);
-
-            // 6 IVs per lane, slid one output per frame; first matching frame wins (as in GPU Tools' test_seed)
-            u32 window[6][LANES];
-            for (int k = 0; k < 6; k++)
+            for (auto &frames : found)
             {
-                mt->nextIV(window[k]);
+                frames.clear();
             }
-            u32 found[LANES] = { };
-            int start = 0;
-            for (u32 f = frame.first; f <= frame.second; f++)
+            if (!findFrames(*mt, ranges, frame.first, frame.second, found))
             {
-                for (int l = 0; l < LANES; l++)
-                {
-                    if (found[l] != 0)
-                    {
-                        continue;
-                    }
-                    bool valid = true;
-                    for (int k = 0; k < 6 && valid; k++)
-                    {
-                        u32 value = window[(start + k) % 6][l];
-                        valid = value >= ivMin[k] && value <= ivMax[k];
-                    }
-                    if (valid)
-                    {
-                        found[l] = f + 1;
-                    }
-                }
-                if (f != frame.second)
-                {
-                    mt->nextIV(iv);
-                    for (int l = 0; l < LANES; l++)
-                    {
-                        window[start][l] = iv[l];
-                    }
-                    start = (start + 1) % 6;
-                }
+                continue;
             }
-            for (int l = 0; l < LANES; l++)
+            for (int l = 0; l < LANES && offset + l < end; l++)
             {
-                if (found[l] != 0 && offset + l < end)
+                for (u32 f : found[l])
                 {
-                    hits.emplace_back(SeedResult6 { seed + l, found[l] - 1, 0 });
+                    SeedResult6 hit { seed + l, f, 0 };
+                    if (pokemon)
+                    {
+                        hit.traits[0] = traitsOf(*pokemon, hit.seed, f);
+                    }
+                    hits.emplace_back(hit);
                 }
             }
         }

@@ -6747,6 +6747,10 @@ Profile is missing or has an incompatible SHA cache.</source>
         <source>to</source>
         <translation>à</translation>
     </message>
+    <message>
+        <source>Any</source>
+        <translation>Tous</translation>
+    </message>
 </context>
 <context>
     <name>Raids</name>
@@ -7435,10 +7439,6 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Rubis Oméga / Saphir Alpha</translation>
     </message>
     <message>
-        <source>Game</source>
-        <translation>Jeu</translation>
-    </message>
-    <message>
         <source>Full search (two Pokemon, all seeds)</source>
         <translation>Recherche complète (deux Pokémon, toutes les seeds)</translation>
     </message>
@@ -7447,56 +7447,32 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Recherche rapide (un Pokémon, depuis une seed de base)</translation>
     </message>
     <message>
-        <source>Search</source>
-        <translation>Recherche</translation>
-    </message>
-    <message>
-        <source>Pokemon received right after boot</source>
-        <translation>Pokémon reçus juste après le lancement</translation>
+        <source>Game</source>
+        <translation>Jeu</translation>
     </message>
     <message>
         <source>Pokemon</source>
         <translation>Pokémon</translation>
     </message>
     <message>
-        <source>Any</source>
-        <translation>Tous</translation>
-    </message>
-    <message>
-        <source>Nature</source>
-        <translation>Nature</translation>
-    </message>
-    <message>
-        <source>Ability</source>
-        <translation>Talent</translation>
-    </message>
-    <message>
-        <source>Pokemon 1 Min IVs</source>
-        <translation>IV min Pokémon 1</translation>
-    </message>
-    <message>
-        <source>Pokemon 1 Max IVs</source>
-        <translation>IV max Pokémon 1</translation>
+        <source>Search</source>
+        <translation>Recherche</translation>
     </message>
     <message>
         <source>Pokemon 1</source>
         <translation>Pokémon 1</translation>
     </message>
     <message>
-        <source>Pokemon 1 frames</source>
-        <translation>Frames Pokémon 1</translation>
-    </message>
-    <message>
-        <source>Pokemon 2 Min IVs</source>
-        <translation>IV min Pokémon 2</translation>
-    </message>
-    <message>
-        <source>Pokemon 2 Max IVs</source>
-        <translation>IV max Pokémon 2</translation>
-    </message>
-    <message>
         <source>Pokemon 2</source>
         <translation>Pokémon 2</translation>
+    </message>
+    <message>
+        <source>Min IVs</source>
+        <translation>IV min</translation>
+    </message>
+    <message>
+        <source>Max IVs</source>
+        <translation>IV max</translation>
     </message>
     <message>
         <source>Frames</source>
@@ -7505,10 +7481,6 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <source>Gap after Pokemon 1</source>
         <translation>Écart après le Pokémon 1</translation>
-    </message>
-    <message>
-        <source>Pokemon 2 frames</source>
-        <translation>Frames Pokémon 2</translation>
     </message>
     <message>
         <source>Frame 1 +</source>
@@ -7523,14 +7495,6 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Seed de base</translation>
     </message>
     <message>
-        <source>Minimum IVs</source>
-        <translation>IV minimum</translation>
-    </message>
-    <message>
-        <source>Maximum IVs</source>
-        <translation>IV maximum</translation>
-    </message>
-    <message>
         <source> h</source>
         <translation> h</translation>
     </message>
@@ -7543,12 +7507,48 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Chercher jusqu'à</translation>
     </message>
     <message>
+        <source>Filters</source>
+        <translation>Filtres</translation>
+    </message>
+    <message>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>Gender</source>
+        <translation>Sexe</translation>
+    </message>
+    <message>
+        <source>Characteristic</source>
+        <translation>Caractère</translation>
+    </message>
+    <message>
+        <source>h:mm:ss.zzz</source>
+        <translation>h:mm:ss.zzz</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>Time since base seed</source>
+        <translation>Temps depuis la seed de base</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
     <message>
-        <source>Method of retailrng's XY/ORAS guide: save in front of a gift (fossils), soft reset, start a count-up timer on the title screen, receive two Pokemon and find their IVs. Frames as in poke6-seed-finder.</source>
-        <translation>Méthode du guide XY/ROSA de retailrng : sauvegarder devant un cadeau (fossiles), soft reset, lancer un chronomètre sur l'écran titre, recevoir deux Pokémon et trouver leurs IV. Frames comme dans poke6-seed-finder.</translation>
+        <source>retailrng's fossil method; frames as in poke6-seed-finder.</source>
+        <translation>Méthode des fossiles de retailrng ; frames comme dans poke6-seed-finder.</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>Tous</translation>
     </message>
     <message>
         <source>Invalid settings</source>
@@ -7582,12 +7582,24 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Frame 2</translation>
     </message>
     <message>
-        <source>Nature 1</source>
-        <translation>Nature 1</translation>
+        <source>Gap</source>
+        <translation>Écart</translation>
     </message>
     <message>
-        <source>Nature 2</source>
-        <translation>Nature 2</translation>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>Gender</source>
+        <translation>Sexe</translation>
+    </message>
+    <message>
+        <source>Characteristic</source>
+        <translation>Caractère</translation>
     </message>
 </context>
 <context>

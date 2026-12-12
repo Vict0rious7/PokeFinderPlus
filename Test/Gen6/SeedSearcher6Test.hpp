@@ -33,6 +33,7 @@ private slots:
     void rangedSearch_data();
     void rangedSearch();
     void quickSearch();
+    void characteristic();
     void invalid();
 };
 
