@@ -27,6 +27,7 @@
 #include <Core/Gen6/StaticTemplate6.hpp>
 #include <Core/Parents/PersonalInfo.hpp>
 #include <Core/Util/Translator.hpp>
+#include <Form/Controls/ComboBoxProxy.hpp>
 #include <Form/Controls/TableView.hpp>
 #include <Form/Controls/TextBox.hpp>
 #include <Form/Util/IVCalculator.hpp>
@@ -58,6 +59,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <optional>
 
 namespace
@@ -361,21 +363,24 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
         auto *row = new QHBoxLayout(widget);
         row->setContentsMargins(0, 0, 0, 0);
         QString n = QString::number(i + 1);
-        natureFilter[i] = anyCombo("comboBoxNatureFilter" + n);
-        for (u8 nature = 0; nature < 25; nature++)
-        {
-            natureFilter[i]->addItem(QString::fromStdString(Translator::getNature(nature)), nature);
-        }
+        // PokeFinderPlus: natures and characteristics sorted like the other windows (ComboBoxProxy), "Any" first
+        auto sorted = [](const QString &name, const std::vector<std::string> &items) {
+            auto *combo = new ComboBoxProxy(nullptr);
+            combo->setObjectName(name);
+            combo->addItem(tr("Any"), 255);
+            std::vector<u16> data(items.size());
+            std::iota(data.begin(), data.end(), 0);
+            combo->addItems(items, data);
+            combo->setCurrentIndexByData(255);
+            return combo;
+        };
+        natureFilter[i] = sorted("comboBoxNatureFilter" + n, Translator::getNatures());
         abilityFilter[i] = anyCombo("comboBoxAbilityFilter" + n);
         genderFilter[i] = anyCombo("comboBoxGenderFilter" + n);
         genderFilter[i]->addItem("♂", 0);
         genderFilter[i]->addItem("♀", 1);
-        characteristicFilter[i] = anyCombo("comboBoxCharacteristicFilter" + n);
-        const auto &characteristics = Translator::getCharacteristics(CharacteristicGeneration::Gen6);
-        for (size_t c = 0; c < characteristics.size(); c++)
-        {
-            characteristicFilter[i]->addItem(QString::fromStdString(characteristics[c]), static_cast<int>(c));
-        }
+        characteristicFilter[i]
+            = sorted("comboBoxCharacteristicFilter" + n, Translator::getCharacteristics(CharacteristicGeneration::Gen6));
         row->addWidget(new QLabel(tr("Nature")));
         row->addWidget(natureFilter[i]);
         row->addWidget(new QLabel(tr("Ability")));
@@ -384,7 +389,8 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
         row->addWidget(genderFilter[i]);
         row->addWidget(new QLabel(tr("Characteristic")));
         row->addWidget(characteristicFilter[i], 1);
-        for (QComboBox *combo : { natureFilter[i], abilityFilter[i], genderFilter[i], characteristicFilter[i] })
+        for (QComboBox *combo :
+             std::initializer_list<QComboBox *> { natureFilter[i], abilityFilter[i], genderFilter[i], characteristicFilter[i] })
         {
             connect(combo, &QComboBox::currentIndexChanged, this, &SeedFinder6::filtersChanged);
         }
@@ -468,11 +474,11 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     connect(game, &QComboBox::currentIndexChanged, this, &SeedFinder6::gameChanged);
     connect(full, &QRadioButton::toggled, this, &SeedFinder6::modeChanged);
     connect(search, &QPushButton::clicked, this, &SeedFinder6::startSearch);
-    connect(calculator1, &QPushButton::clicked, this, [this] { openCalculator(&ivs1Min, &ivs1Max); });
-    connect(calculator2, &QPushButton::clicked, this, [this] { openCalculator(&ivs2Min, &ivs2Max); });
+    connect(calculator1, &QPushButton::clicked, this, [this] { openCalculator(&ivs1Min, &ivs1Max, 0); });
+    connect(calculator2, &QPushButton::clicked, this, [this] { openCalculator(&ivs2Min, &ivs2Max, 1); });
     connect(pokemon, &QComboBox::currentIndexChanged, this, &SeedFinder6::pokemonChanged);
     connect(frame2Mode, &QComboBox::currentIndexChanged, frame2Pages, &QStackedWidget::setCurrentIndex);
-    connect(calculatorQuick, &QPushButton::clicked, this, [this] { openCalculator(&ivMin, &ivMax); });
+    connect(calculatorQuick, &QPushButton::clicked, this, [this] { openCalculator(&ivMin, &ivMax, 0); });
     connect(time, &QLineEdit::textChanged, this, &SeedFinder6::filtersChanged);
     connect(timeWindow, &QDoubleSpinBox::valueChanged, this, &SeedFinder6::filtersChanged);
     connect(method, &QComboBox::currentIndexChanged, this, &SeedFinder6::methodChanged);
@@ -731,10 +737,11 @@ void SeedFinder6::timerChanged()
 void SeedFinder6::filtersChanged()
 {
     auto value = [](QComboBox *combo) { return static_cast<u8>(combo->currentIndex() < 0 ? 255 : combo->currentData().toUInt()); };
+    auto sortedValue = [](ComboBoxProxy *combo) { return static_cast<u8>(combo->getCurrentUShort()); }; // 255 = Any
     std::array<SeedTraits6, 2> traits;
     for (int i = 0; i < 2; i++)
     {
-        traits[i] = { value(natureFilter[i]), value(abilityFilter[i]), value(genderFilter[i]), value(characteristicFilter[i]) };
+        traits[i] = { sortedValue(natureFilter[i]), value(abilityFilter[i]), value(genderFilter[i]), sortedValue(characteristicFilter[i]) };
     }
     std::optional<std::pair<u32, u32>> window;
     if (auto center = parseTime(time->text()))
@@ -745,7 +752,7 @@ void SeedFinder6::filtersChanged()
     proxy->setFilters(traits, window);
 }
 
-void SeedFinder6::openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QSpinBox *, 6> *upper)
+void SeedFinder6::openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QSpinBox *, 6> *upper, int filter)
 {
     // The fossils' IVs straight from their stats (Gen 6 base stats), as retailrng does with an online calculator
     auto *calculator = new IVCalculator();
@@ -762,6 +769,18 @@ void SeedFinder6::openCalculator(std::array<QSpinBox *, 6> *exact, std::array<QS
             {
                 (*upper)[i]->setValue(ivs[i].back());
             }
+        }
+    });
+    // PokeFinderPlus: the nature and characteristic typed in the calculator go into that Pokemon's filters, as the IV filter of the
+    // other windows does with the nature (none typed leaves the filter as it is)
+    connect(calculator, &IVCalculator::pokemonCalculated, this, [this, filter](u16, int nature, int, int characteristic) {
+        if (nature >= 0 && nature < 25)
+        {
+            natureFilter[filter]->setCurrentIndexByData(nature);
+        }
+        if (characteristic >= 0 && characteristic < 30)
+        {
+            characteristicFilter[filter]->setCurrentIndexByData(characteristic);
         }
     });
     calculator->show();

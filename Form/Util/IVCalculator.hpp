@@ -51,9 +51,10 @@ signals:
     void ivsCalculated(std::array<std::vector<u8>, 6>);
 
     /**
-     * @brief Emits the selected species, nature (-1 if none) and the lowest entered level (likely the catch level)
+     * @brief Emits the selected species, nature (-1 if none), the lowest entered level (likely the catch level) and the
+     * characteristic (Translator's index, -1 if none or Gen 3)
      */
-    void pokemonCalculated(u16 specie, int nature, int level);
+    void pokemonCalculated(u16 specie, int nature, int level, int characteristic); // PokeFinderPlus: characteristic
 
 public:
     /**
