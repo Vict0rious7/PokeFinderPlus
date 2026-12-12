@@ -501,7 +501,21 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     QSettings setting;
     game->setCurrentIndex(setting.value("seedFinder6/game", 0).toInt());
     gameChanged(game->currentIndex());
-    // PokeFinderPlus: every input stays between sessions (not the filters, nor this boot's Start)
+    // PokeFinderPlus: every input stays between sessions (not the filters, nor this boot's Start). Keys of the first version
+    // (5e1b8872) move to the widgets' names.
+    for (auto [before, now] : { std::pair { "beep", "spinBoxBeep1" }, std::pair { "pathCost", "spinBoxPathCost" },
+                                std::pair { "frame2Mode", "comboBoxFrame2Mode" } })
+    {
+        QString from = QString("seedFinder6/") + before;
+        if (setting.contains(from))
+        {
+            if (!setting.contains(QString("seedFinder6/") + now))
+            {
+                setting.setValue(QString("seedFinder6/") + now, setting.value(from));
+            }
+            setting.remove(from);
+        }
+    }
     quick->setChecked(setting.value("seedFinder6/quick", false).toBool());
     baseSeed->setText(setting.value("seedFinder6/baseSeed").toString());
     baseDate->setDate(setting.value("seedFinder6/baseDate", QDate::currentDate()).toDate());
