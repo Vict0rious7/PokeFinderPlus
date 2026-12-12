@@ -287,6 +287,11 @@ namespace
     }
 }
 
+u32 SeedSearcher6::staticAdvance(const StaticTemplate6 &pokemon, u32 frame)
+{
+    return advanceOf(pokemon, frame) - pokemon.getDelay(); // fossils: delay 80, so frame - 20
+}
+
 bool SeedSearcher6::startFullSearch(int threads, const std::array<u8, 6> &ivs1, std::pair<u32, u32> frame1, const std::array<u8, 6> &ivs2,
                                     std::pair<u32, u32> frame2, std::pair<u32, u32> seedHigh)
 {

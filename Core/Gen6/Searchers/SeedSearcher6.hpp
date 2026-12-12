@@ -70,7 +70,7 @@ struct FullSearch6
     std::array<u8, 6> max2 { };
     std::pair<u32, u32> frame2 { }; ///< Inclusive window, starting at least 6 frames after frame1's end (window mode)
     bool gap = false; ///< Frame 2 = frame 1 + gapFrames +- tolerance instead of the frame2 window
-    u32 gapFrames = 0; ///< In MT outputs: timer frames + SeedSearcher6::FOSSIL_DRAWS
+    u32 gapFrames = 0; ///< In MT outputs: timer frames + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS
     u32 tolerance = 0;
     const StaticTemplate6 *pokemon = nullptr; ///< Template for the traits and the filter below (nullptr: neither)
     std::array<SeedTraits6, 2> filter { }; ///< Traits each Pokemon must have (255 = any)
@@ -93,6 +93,28 @@ public:
     /// MT outputs one Gen 6 gift/fossil generation draws (Static generator, always-synced template): EC, PID, 6 IVs, ability,
     /// nature, gender. Two revivals T timer frames apart are T + FOSSIL_DRAWS frames apart here.
     static constexpr u32 FOSSIL_DRAWS = 11;
+
+    /// Frames the revival scene loses against the timer (2DS, X, 2026-12-12: 14 and 16 on boot 11, 16 on boot 2; the same over
+    /// 1200 and 60000 timer frames). Two revivals T timer frames apart with no menu between are T + FOSSIL_DRAWS -
+    /// REVIVAL_SCENE_LOSS frames apart, +- 3.
+    static constexpr u32 REVIVAL_SCENE_LOSS = 15;
+
+    /// Static window advance (with the template's delay as its Offset) of the Pokemon whose IVs are at seed finder frame \p frame
+    static u32 staticAdvance(const StaticTemplate6 &pokemon, u32 frame);
+
+    /**
+     * @brief PokeTimerPlus frame to revive the Pokemon of Static advance \p target on, after the revival read at Static advance
+     * \p read on timer frame \p beep
+     *
+     * The MT runs one output per timer frame except the read revival's FOSSIL_DRAWS, and \p cost frames are lost between the two
+     * revivals (scene + menu path; 2DS: 162 +- 2.5 with a buttons-only path).
+     *
+     * @return Timer frame, negative if \p target comes too early
+     */
+    static constexpr s64 timerTarget(u32 target, u32 read, u32 beep, u32 cost)
+    {
+        return static_cast<s64>(target) - read - FOSSIL_DRAWS + beep + cost;
+    }
 
     SeedSearcher6() = default;
 

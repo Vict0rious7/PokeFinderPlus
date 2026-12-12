@@ -95,6 +95,13 @@ private:
     QLineEdit *time;
     QDoubleSpinBox *timeWindow;
 
+    // PokeFinderPlus: PokeTimerPlus frame of an aimed revival after the quick search row's revival
+    QWidget *timerBox;
+    QSpinBox *beep;
+    QSpinBox *pathCost;
+    TextBox *staticTarget;
+    QLineEdit *timerFrame;
+
     QPushButton *search;
     QPushButton *cancel;
     QProgressBar *progress;
@@ -114,6 +121,9 @@ private slots:
 
     /// Column widths of the current search's columns
     void fitColumns();
+
+    /// PokeTimerPlus frame from the selected row's frame and the Static advance typed
+    void timerChanged();
 
     /// Applies the filters to the results
     void filtersChanged();

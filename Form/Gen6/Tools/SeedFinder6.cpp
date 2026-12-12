@@ -224,12 +224,12 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     gapRow->setContentsMargins(0, 0, 0, 0);
     gap = spin(6, SeedSearcher6::MAX_FRAME, 1200);
     gap->setObjectName("spinBoxGap");
-    tolerance = spin(0, 500, 20); // boot 2 (2026-12-11): the true gap was 1200 - 5, i.e. 16 below 1200 + 11
+    tolerance = spin(0, 500, 5); // 2DS (2026-12-12): the scene loses 15 +- 1 (boots 2 and 11), presses add about +- 2
     tolerance->setObjectName("spinBoxTolerance");
-    // Gap in timer frames between the two revivals; the first revival's draws come on top
+    // Gap in timer frames between the two revivals; the first revival's draws come on top, the revival scene's loss off
     gapRow->addWidget(new QLabel(tr("Frame 1 +")));
     gapRow->addWidget(gap);
-    gapRow->addWidget(new QLabel(QString("+ %1 ±").arg(SeedSearcher6::FOSSIL_DRAWS)));
+    gapRow->addWidget(new QLabel(QString("+ %1 − %2 ±").arg(SeedSearcher6::FOSSIL_DRAWS).arg(SeedSearcher6::REVIVAL_SCENE_LOSS)));
     gapRow->addWidget(tolerance);
     gapRow->addStretch();
     frame2Pages->addWidget(gapWidget);
@@ -317,7 +317,30 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     timeLayout->addWidget(timeWindow);
     timeLayout->addStretch();
     filterForm->addRow(tr("Time since base seed"), timeRow);
-    layout->addWidget(filters);
+
+    // PokeFinderPlus: PokeTimerPlus frame of a revival aimed at a Static advance, after the selected row's revival (2DS: 162 frames
+    // lost between the two revivals with a buttons-only path)
+    auto *timer = new QGroupBox(tr("PokeTimerPlus"));
+    timerBox = timer;
+    auto *timerForm = new QFormLayout(timer);
+    beep = spin(0, 999999, 1800);
+    beep->setObjectName("spinBoxBeep");
+    pathCost = spin(0, 9999, 162);
+    pathCost->setObjectName("spinBoxPathCost");
+    staticTarget = new TextBox;
+    staticTarget->setObjectName("textBoxStaticTarget");
+    staticTarget->setValues(InputType::Advance32Bit);
+    timerFrame = new QLineEdit;
+    timerFrame->setObjectName("lineEditTimerFrame");
+    timerFrame->setReadOnly(true);
+    timerForm->addRow(tr("Revival Beep"), beep);
+    timerForm->addRow(tr("Path Cost"), pathCost);
+    timerForm->addRow(tr("Static Advance"), staticTarget);
+    timerForm->addRow(tr("Target Frame"), timerFrame);
+    auto *filterRow = new QHBoxLayout;
+    filterRow->addWidget(filters, 3);
+    filterRow->addWidget(timer, 1);
+    layout->addLayout(filterRow);
 
     auto *buttons = new QHBoxLayout;
     search = new QPushButton(tr("Search"));
@@ -355,6 +378,12 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     connect(calculatorQuick, &QPushButton::clicked, this, [this] { openCalculator(&ivMin, &ivMax); });
     connect(time, &QLineEdit::textChanged, this, &SeedFinder6::filtersChanged);
     connect(timeWindow, &QDoubleSpinBox::valueChanged, this, &SeedFinder6::filtersChanged);
+    connect(beep, &QSpinBox::valueChanged, this, &SeedFinder6::timerChanged);
+    connect(pathCost, &QSpinBox::valueChanged, this, &SeedFinder6::timerChanged);
+    connect(staticTarget, &QLineEdit::textChanged, this, &SeedFinder6::timerChanged);
+    connect(table->selectionModel(), &QItemSelectionModel::currentChanged, this, &SeedFinder6::timerChanged);
+    connect(proxy, &QAbstractItemModel::modelReset, this, &SeedFinder6::timerChanged);
+    connect(proxy, &QAbstractItemModel::layoutChanged, this, &SeedFinder6::timerChanged);
 
     QSettings setting;
     game->setCurrentIndex(setting.value("seedFinder6/game", 0).toInt());
@@ -363,6 +392,8 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     quick->setChecked(setting.value("seedFinder6/quick", false).toBool());
     baseSeed->setText(setting.value("seedFinder6/baseSeed").toString());
     frame2Mode->setCurrentIndex(setting.value("seedFinder6/frame2Mode", 0).toInt());
+    beep->setValue(setting.value("seedFinder6/beep", 1800).toInt());
+    pathCost->setValue(setting.value("seedFinder6/pathCost", 162).toInt());
     modeChanged();
     if (setting.contains("seedFinder6/geometry"))
     {
@@ -386,6 +417,8 @@ SeedFinder6::~SeedFinder6()
     setting.setValue("seedFinder6/quick", quick->isChecked());
     setting.setValue("seedFinder6/baseSeed", baseSeed->text());
     setting.setValue("seedFinder6/frame2Mode", frame2Mode->currentIndex());
+    setting.setValue("seedFinder6/beep", beep->value());
+    setting.setValue("seedFinder6/pathCost", pathCost->value());
     setting.setValue("seedFinder6/geometry", saveGeometry());
 }
 
@@ -457,10 +490,27 @@ void SeedFinder6::modeChanged()
     quickPage->setVisible(!isFull);
     filterForm->setRowVisible(filter2, isFull);
     filterForm->setRowVisible(timeRow, !isFull);
+    timerBox->setVisible(!isFull);
     if (auto *label = qobject_cast<QLabel *>(filterForm->labelForField(filter1)))
     {
         label->setText(isFull ? tr("Pokemon 1") : tr("Pokemon"));
     }
+}
+
+void SeedFinder6::timerChanged()
+{
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid() || staticTarget->text().isEmpty() || !model->isQuick())
+    {
+        timerFrame->clear();
+        return;
+    }
+    const SeedResult6 &row = model->getItem(proxy->mapToSource(index).row());
+    const StaticTemplate6 *fossil = Encounters6::getStaticEncounter(fossilGame(game->currentIndex()), fossilCategory(game->currentIndex()),
+                                                                    pokemon->currentData().toInt());
+    s64 frame = SeedSearcher6::timerTarget(staticTarget->getUInt(), SeedSearcher6::staticAdvance(*fossil, row.frame1), beep->value(),
+                                           pathCost->value());
+    timerFrame->setText(frame < 0 ? QString("-") : QString::number(frame));
 }
 
 void SeedFinder6::filtersChanged()
@@ -527,7 +577,7 @@ void SeedFinder6::startSearch()
         settings.max2 = values(ivs2Max);
         settings.frame2 = { frame2Min->value(), frame2Max->value() };
         settings.gap = frame2Mode->currentIndex() == 1;
-        settings.gapFrames = gap->value() + SeedSearcher6::FOSSIL_DRAWS;
+        settings.gapFrames = gap->value() + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS;
         settings.tolerance = tolerance->value();
         settings.pokemon = fossil;
         ok = searcher->startFullSearch(threads, settings);

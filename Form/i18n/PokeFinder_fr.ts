@@ -7558,6 +7558,26 @@ Profile is missing or has an incompatible SHA cache.</source>
         <source>Check the ranges: minimum &lt;= maximum, frames &lt;= %1, and Pokemon 2's frames start at least 6 after Pokemon 1's.</source>
         <translation>Vérifiez les plages : minimum &lt;= maximum, frames &lt;= %1, et les frames du Pokémon 2 commencent au moins 6 après celles du Pokémon 1.</translation>
     </message>
+    <message>
+        <source>PokeTimerPlus</source>
+        <translation>PokeTimerPlus</translation>
+    </message>
+    <message>
+        <source>Revival Beep</source>
+        <translation>Bip de la résurrection</translation>
+    </message>
+    <message>
+        <source>Path Cost</source>
+        <translation>Coût du trajet</translation>
+    </message>
+    <message>
+        <source>Static Advance</source>
+        <translation>Avance Static</translation>
+    </message>
+    <message>
+        <source>Target Frame</source>
+        <translation>Frame cible</translation>
+    </message>
 </context>
 <context>
     <name>SeedModel6</name>

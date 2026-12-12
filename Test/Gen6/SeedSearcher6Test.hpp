@@ -34,6 +34,7 @@ private slots:
     void rangedSearch();
     void quickSearch();
     void characteristic();
+    void timerTarget();
     void invalid();
 };
 

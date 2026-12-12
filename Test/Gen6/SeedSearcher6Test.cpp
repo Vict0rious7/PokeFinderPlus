@@ -163,10 +163,11 @@ void SeedSearcher6Test::rangedSearch_data()
     QTest::addColumn<u32>("frame1");
     QTest::addColumn<u32>("frame2");
 
-    // Window mode with a frame above poke6-seed-finder's 3000; gap mode with revivals 1200 timer frames apart (+3 frames off)
+    // Window mode with a frame above poke6-seed-finder's 3000; gap mode with revivals 1200 timer frames apart, the scene losing
+    // 14 (2DS boot 11) and 20 (the default tolerance's edge)
     QTest::newRow("window, frame 2 > 3000") << 1u << false << 1520u << 3412u;
-    QTest::newRow("gap 1200") << 2u << true << 1037u << 1037u + 1200 + SeedSearcher6::FOSSIL_DRAWS + 3;
-    QTest::newRow("gap 1200, frame 1 low") << 3u << true << 214u << 214u + 1200 + SeedSearcher6::FOSSIL_DRAWS - 8;
+    QTest::newRow("gap 1200") << 2u << true << 1037u << 1037u + 1200 + SeedSearcher6::FOSSIL_DRAWS - 14;
+    QTest::newRow("gap 1200, frame 1 low") << 3u << true << 214u << 214u + 1200 + SeedSearcher6::FOSSIL_DRAWS - 20;
 }
 
 void SeedSearcher6Test::rangedSearch()
@@ -189,8 +190,8 @@ void SeedSearcher6Test::rangedSearch()
     settings.frame1 = gap ? std::pair<u32, u32>(200, 1800) : std::pair<u32, u32>(1400, 1600);
     settings.frame2 = { 3300, 3500 };
     settings.gap = gap;
-    settings.gapFrames = 1200 + SeedSearcher6::FOSSIL_DRAWS;
-    settings.tolerance = 8;
+    settings.gapFrames = 1200 + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS;
+    settings.tolerance = 5;
     settings.pokemon = Encounters6::getStaticEncounter(Game::X, 4, 2);
     settings.filter = { traitsOf(fossil1), traitsOf(fossil2) };
     QCOMPARE(fossil1.getCharacteristic(), characteristicOf(fossil1.getEC(), fossil1.getIVs()));
@@ -228,7 +229,8 @@ void SeedSearcher6Test::rangedSearch()
         }
         if (gap)
         {
-            QVERIFY(r.frame2 + 8 >= r.frame1 + settings.gapFrames && r.frame2 <= r.frame1 + settings.gapFrames + 8);
+            QVERIFY(r.frame2 + settings.tolerance >= r.frame1 + settings.gapFrames
+                    && r.frame2 <= r.frame1 + settings.gapFrames + settings.tolerance);
         }
         found |= r.seed == seed && r.frame1 == frame1 && r.frame2 == frame2;
     }
@@ -299,6 +301,35 @@ void SeedSearcher6Test::characteristic()
     QVERIFY(traits.fits({ 255, 255, 255, 11 }));
     QVERIFY(!traits.fits({ 255, 255, 255, 6 }));
     QVERIFY(!traits.fits({ 255, 255, 1, 255 }));
+}
+
+void SeedSearcher6Test::timerTarget()
+{
+    // 2DS, 2026-12-12: frame 1143 is Static advance 1123 (boot 3); boot 9 read frame 1136, aimed at Static advance 23158 with a
+    // cost of 160.9 and set PokeTimerPlus to 23992
+    const StaticTemplate6 *aerodactyl = Encounters6::getStaticEncounter(Game::X, 4, 2);
+    const StaticTemplate6 *tyrunt = Encounters6::getStaticEncounter(Game::X, 4, 9);
+    QCOMPARE(SeedSearcher6::staticAdvance(*aerodactyl, 1143), 1123u);
+    QCOMPARE(SeedSearcher6::staticAdvance(*tyrunt, 1143), 1123u);
+    QCOMPARE(SeedSearcher6::timerTarget(23158, SeedSearcher6::staticAdvance(*aerodactyl, 1136), 1800, 161), 23992ll);
+    QCOMPARE(SeedSearcher6::timerTarget(57313, 1123, 1800, 162), 57313ll + 1971 - 1143); // Static + 1971 - f1
+    QVERIFY(SeedSearcher6::timerTarget(100, 2000, 0, 0) < 0);
+
+    // The revival a Static advance names is the one the generator gives there
+    u32 seed = 0x2468ace1;
+    State6 fossil = fossilAt(seed, 1145);
+    Profile6 profile("", Game::X, 12345, 54321, false);
+    std::array<u8, 6> min { };
+    std::array<u8, 6> max;
+    max.fill(31);
+    std::array<bool, 25> natures;
+    natures.fill(true);
+    std::array<bool, 16> powers;
+    powers.fill(true);
+    StateFilter filter(255, 255, 255, 0, 255, 0, 255, 0, 255, true, min, max, natures, powers);
+    StaticGenerator6 generator(SeedSearcher6::staticAdvance(*aerodactyl, 1145), 0, aerodactyl->getDelay(), Lead::None, false, *aerodactyl,
+                               profile, filter);
+    QCOMPARE(generator.generate(seed).front().getIVs(), fossil.getIVs());
 }
 
 void SeedSearcher6Test::invalid()
