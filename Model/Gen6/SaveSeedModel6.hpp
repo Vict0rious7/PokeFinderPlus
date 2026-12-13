@@ -62,8 +62,10 @@ public:
 
     /**
      * @brief Sets the windows the differences are shown from
+     *
+     * @param base Base seed mode: no save output, \p t is the seed window and its difference the clock
      */
-    void setWindows(const SaveSeedWindow6 &n, const SaveSeedWindow6 &t, const SaveSeedWindow6 &advance, bool second);
+    void setWindows(const SaveSeedWindow6 &n, const SaveSeedWindow6 &t, const SaveSeedWindow6 &advance, bool second, bool base = false);
 
     /**
      * @brief Sorts the rows, most central first (sum of the distances to each window's centre over its half-width)
@@ -72,10 +74,17 @@ public:
 
 private:
     QStringList header = { tr("Seed"), tr("Save Output"), tr("Δ"), tr("Time"), tr("Δ (ms)"), tr("Advances"), tr("Δ"), tr("Advances 2") };
+    QString clockHeader = tr("Clock (ms)");
     SaveSeedWindow6 n;
     SaveSeedWindow6 t;
     SaveSeedWindow6 advance;
     bool second = false;
+    bool base = false;
+
+    /**
+     * @brief Columns shown, as indexes into the header
+     */
+    std::vector<int> columns() const;
 
     double score(const SaveSeedResult6 &result) const;
 };

@@ -18,11 +18,16 @@
  *
  * PokeFinderPlus: new file. Checks the X/Y "seed after a save" search on the emulator cycle of harness-RESULTS §7:
  * session k seed 0x93ED8030, save_var = its output #8196, session k+1 seed 0x30CFB202, time variable 3300260823.
- * Expected matches are leada.c's on the same windows (run 2026-12-07).
+ * Expected matches are leada.c's on the same windows (run 2026-12-07). Base seed mode: the emulator's Route 8 dry run,
+ * seed 0x087915FB (Inkay at advance 1165, Bagon at 6802), against ~/xy-ws/part3/g6wild.py quick (run 2026-12-13).
  */
 
 #include "SaveSeedSearcher6Test.hpp"
+#include <Core/Enum/Game.hpp>
 #include <Core/Gen6/Searchers/SaveSeedSearcher6.hpp>
+#include <Core/Parents/PersonalInfo.hpp>
+#include <Core/Parents/PersonalLoader.hpp>
+#include <Core/Util/IVChecker.hpp>
 #include <QTest>
 #include <algorithm>
 #include <thread>
@@ -58,6 +63,26 @@ namespace
         pokemon.settings.genderRatio = 127;
         return pokemon;
     }
+
+    /// A wild Pokemon from what the summary shows, IV ranges through IVChecker as the window does (single encounter, X)
+    SaveSeedPokemon6 fromStats(u16 specie, u8 level, std::array<u16, 6> stats, u8 nature, u8 gender)
+    {
+        const PersonalInfo *info = PersonalLoader::getPersonal(Game::X, specie);
+        auto ivs = IVChecker::calculateIVRange(info->getStats(), { stats }, { level }, nature, 255, 255);
+        SaveSeedPokemon6 pokemon;
+        for (int i = 0; i < 6; i++)
+        {
+            pokemon.ivMin[i] = ivs[i].front();
+            pokemon.ivMax[i] = ivs[i].back();
+        }
+        pokemon.nature = nature;
+        pokemon.gender = gender;
+        pokemon.settings.genderRatio = info->getGender();
+        return pokemon;
+    }
+
+    /// Expected rows of a base seed search: seed, first Pokemon's advance
+    using Rows = std::vector<std::array<u32, 2>>;
 
     std::vector<SaveSeedResult6> run(SaveSeedSearcher6 &searcher)
     {
@@ -169,4 +194,62 @@ void SaveSeedSearcher6Test::invalid()
 
     SaveSeedSearcher6 c(PREVIOUS, { 10, 1 }, { 0, 10 }, { 0, 10 }, firstDrifloon());
     QVERIFY(!c.startSearch(1));
+}
+
+void SaveSeedSearcher6Test::baseSeed_data()
+{
+    QTest::addColumn<bool>("second");
+    QTest::addColumn<Rows>("expected");
+
+    // Inkay alone, advance 1165 ± 300: g6wild.py's three rows (seed, advance); with Bagon 5637 ± 300 after it, the truth
+    QTest::newRow("Pokemon 1") << false << Rows { { 0x087915d8, 1009 }, { 0x087915fb, 1165 }, { 0x0879184a, 952 } };
+    QTest::newRow("Pokemon 1 and 2") << true << Rows { { 0x087915fb, 1165 } };
+}
+
+void SaveSeedSearcher6Test::baseSeed()
+{
+    QFETCH(bool, second);
+    QFETCH(Rows, expected);
+
+    // Inkay level 14, male, Relaxed, 39/20/24/17/18/18; Bagon level 15, male, Bold, 39/27/27/17/17/21
+    SaveSeedPokemon6 inkay = fromStats(686, 14, { 39, 20, 24, 17, 18, 18 }, 7, 0);
+    SaveSeedPokemon6 bagon = fromStats(371, 15, { 39, 27, 27, 17, 17, 21 }, 5, 0);
+    QCOMPARE(inkay.ivMin, (std::array<u8, 6> { 2, 0, 16, 12, 1, 18 }));
+    QCOMPARE(inkay.ivMax, (std::array<u8, 6> { 8, 6, 22, 18, 7, 31 }));
+    QCOMPARE(bagon.ivMin, (std::array<u8, 6> { 4, 17, 14, 0, 20, 7 }));
+    QCOMPARE(bagon.ivMax, (std::array<u8, 6> { 9, 29, 19, 6, 26, 13 }));
+
+    // A base 1.234 s earlier: seed = 0x08791129 + 1234 + w, w from -200 to +600 ms
+    auto seeds = SaveSeedMath6::baseSeedWindow(0x08791129, 10000, 10000 + 1234, { -200, 600 });
+    SaveSeedSearcher6 searcher(seeds, { 1165 - 300, 1165 + 300 }, inkay);
+    if (second)
+    {
+        searcher.setSecond({ 5637 - 300, 5637 + 300 }, bagon);
+    }
+    QCOMPARE(searcher.seedCount(), 801ull);
+    QVERIFY(searcher.expectedFalseMatches() < (second ? 0.01 : 3.0));
+
+    auto results = run(searcher);
+    QCOMPARE(results.size(), expected.size());
+    for (size_t i = 0; i < expected.size(); i++)
+    {
+        QCOMPARE(results[i].seed, expected[i][0]);
+        QCOMPARE(results[i].t, expected[i][0]);
+        QCOMPARE(results[i].n, 0u);
+        QCOMPARE(results[i].advance1, expected[i][1]);
+        QCOMPARE(results[i].advance2, second ? 6802u : 0u);
+    }
+}
+
+void SaveSeedSearcher6Test::baseSeedWindow()
+{
+    QCOMPARE(SaveSeedMath6::baseSeedWindow(0x08791129, 10000, 11234, { -200, 600 }), (std::pair<u32, u32> { 0x08791533, 0x08791853 }));
+    // Start earlier than the base's (an earlier boot as the base) and a window past 2^32
+    QCOMPARE(SaveSeedMath6::baseSeedWindow(0x08791129, 11234, 10000, { 0, 0 }), (std::pair<u32, u32> { 0x08790c57, 0x08790c57 }));
+    QCOMPARE(SaveSeedMath6::baseSeedWindow(0xffffff00, 0, 1000, { -200, 600 }), (std::pair<u32, u32> { 0x00000220, 0x00000540 }));
+
+    // A seed window past 2^32 is searched across the wrap
+    SaveSeedSearcher6 wrap({ 0xfffffff0, 0x0000000f }, { 0, 10 }, firstDrifloon());
+    QCOMPARE(wrap.seedCount(), 32ull);
+    QVERIFY(wrap.startSearch(4));
 }

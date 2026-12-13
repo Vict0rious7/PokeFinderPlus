@@ -34,6 +34,9 @@ private slots:
     void search();
     void secondPokemon();
     void invalid();
+    void baseSeed_data();
+    void baseSeed();
+    void baseSeedWindow();
 };
 
 #endif // SAVESEEDSEARCHER6TEST_HPP

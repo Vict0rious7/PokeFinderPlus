@@ -18,7 +18,8 @@
  *
  * PokeFinderPlus: new file. "Seed after a save" for X/Y: the next session's MT seed from the previous one and what the
  * player sees, without the save file (harness-RESULTS §7; the search of ~/xy-ws/leada/leada.c, generalised to Wild6's
- * order with PID rolls and perfect IVs).
+ * order with PID rolls and perfect IVs). Base seed mode: the seed of a later boot of the same save from a base seed and the
+ * 3DS clock (PART3-ROUTE8-PLAN §6.1, the "quick search from a wild" of ~/xy-ws/part3/g6wild.py).
  */
 
 #ifndef SAVESEEDSEARCHER6_HPP
@@ -93,6 +94,18 @@ namespace SaveSeedMath6
      * @brief Time variable from the 3DS clock at launch, in ms since 2000-01-01 00:00 (wall clock)
      */
     u32 timeFromClock(const SaveSeedConstants6 &constants, u64 clockMs);
+
+    /**
+     * @brief Seed window of a later boot of the same save: base seed + (Start - base Start) + the clock window
+     *
+     * @param base Seed of the boot whose Start is \p baseStartMs
+     * @param baseStartMs Start of that boot on the 3DS clock (ms, any origin shared with \p startMs)
+     * @param startMs Start of this boot
+     * @param clock Inclusive clock window around the prediction (ms)
+     *
+     * @return Lowest and highest seed (may wrap past 2^32)
+     */
+    std::pair<u32, u32> baseSeedWindow(u32 base, u64 baseStartMs, u64 startMs, std::pair<s32, s32> clock);
 }
 
 /**
@@ -124,14 +137,15 @@ struct SaveSeedPokemon6
 struct SaveSeedResult6
 {
     u32 seed;
-    u32 n; ///< 1-based output of the previous seed (save_var)
-    u32 t; ///< Time variable (ms, mod 2^32)
+    u32 n; ///< 1-based output of the previous seed (save_var); 0 in base seed mode
+    u32 t; ///< Time variable (ms, mod 2^32); the seed in base seed mode
     u32 advance1; ///< First Pokemon's advance (Wild6, delay 0)
     u32 advance2; ///< Second Pokemon's advance, 0 without one
 };
 
 /**
- * @brief Searches seed = O_prev[n] + t over the n and t windows, checking the wild Pokemon at each advance of its window
+ * @brief Searches seed = O_prev[n] + t over the n and t windows, checking the wild Pokemon at each advance of its window;
+ * in base seed mode, seed = each value of one window
  */
 class SaveSeedSearcher6 : public SearcherBase<SaveSeedResult6>
 {
@@ -145,6 +159,15 @@ public:
      */
     SaveSeedSearcher6(u32 previousSeed, std::pair<u32, u32> n, std::pair<u32, u32> t, std::pair<u32, u32> advance,
                       const SaveSeedPokemon6 &first);
+
+    /**
+     * @brief Base seed mode: searches each seed of \p seeds (SaveSeedMath6::baseSeedWindow)
+     *
+     * @param seeds Inclusive seed window (may wrap past 2^32)
+     * @param advance Inclusive advance window of the first Pokemon (Wild6, delay 0)
+     * @param first First Pokemon
+     */
+    SaveSeedSearcher6(std::pair<u32, u32> seeds, std::pair<u32, u32> advance, const SaveSeedPokemon6 &first);
 
     /**
      * @brief Adds a second Pokemon, \p delta advances after the first (inclusive)
@@ -177,6 +200,8 @@ private:
     std::optional<SaveSeedPokemon6> second;
     std::vector<u32> saveVariables;
     u32 previousSeed;
+    bool base; ///< Base seed mode: one save variable 0, t = the seed
+    u64 chunks; ///< Work units per save variable (the t window split for the threads)
 
     void search();
 };

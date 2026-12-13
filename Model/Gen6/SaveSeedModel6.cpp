@@ -37,7 +37,18 @@ SaveSeedModel6::SaveSeedModel6(QObject *parent) : TableModel(parent)
 
 int SaveSeedModel6::columnCount(const QModelIndex &parent) const
 {
-    return second ? header.size() : header.size() - 1;
+    return static_cast<int>(columns().size());
+}
+
+std::vector<int> SaveSeedModel6::columns() const
+{
+    // Base seed mode: seed, clock, advances (no save output, the time variable is the seed)
+    std::vector<int> shown = base ? std::vector<int> { 0, 4, 5, 6 } : std::vector<int> { 0, 1, 2, 3, 4, 5, 6 };
+    if (second)
+    {
+        shown.push_back(7);
+    }
+    return shown;
 }
 
 QVariant SaveSeedModel6::data(const QModelIndex &index, int role) const
@@ -45,7 +56,7 @@ QVariant SaveSeedModel6::data(const QModelIndex &index, int role) const
     if (role == Qt::DisplayRole)
     {
         const auto &result = model[index.row()];
-        switch (index.column())
+        switch (columns()[index.column()])
         {
         case 0:
             return QString::number(result.seed, 16).toUpper().rightJustified(8, '0');
@@ -74,14 +85,16 @@ QVariant SaveSeedModel6::headerData(int section, Qt::Orientation orientation, in
 {
     if (role == Qt::DisplayRole && orientation == Qt::Horizontal)
     {
-        return header[section];
+        int column = columns()[section];
+        return base && column == 4 ? clockHeader : header[column];
     }
     return QVariant();
 }
 
-void SaveSeedModel6::setWindows(const SaveSeedWindow6 &n, const SaveSeedWindow6 &t, const SaveSeedWindow6 &advance, bool second)
+void SaveSeedModel6::setWindows(const SaveSeedWindow6 &n, const SaveSeedWindow6 &t, const SaveSeedWindow6 &advance, bool second, bool base)
 {
     beginResetModel();
+    this->base = base;
     this->n = n;
     this->t = t;
     this->advance = advance;
