@@ -7343,6 +7343,300 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
 </context>
 <context>
+    <name>SaveSeed6</name>
+    <message>
+        <source>Gen 6 Seed Finder (Save)</source>
+        <translation>Recherche de seed Gen 6 (sauvegarde)</translation>
+    </message>
+    <message>
+        <source>RNG Info</source>
+        <translation>RNG Info</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Mode</translation>
+    </message>
+    <message>
+        <source>Previous Seed</source>
+        <translation>Seed précédente</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Sauvegarde</translation>
+    </message>
+    <message>
+        <source>Encounter Advance</source>
+        <translation>Avance de la rencontre</translation>
+    </message>
+    <message>
+        <source>Save Timer (ms)</source>
+        <translation>Timer de sauvegarde (ms)</translation>
+    </message>
+    <message>
+        <source>Play Time (s)</source>
+        <translation>Temps de jeu (s)</translation>
+    </message>
+    <message>
+        <source>Wild Battles</source>
+        <translation>Combats sauvages</translation>
+    </message>
+    <message>
+        <source>Save Output ±</source>
+        <translation>Sortie sauvegardée ±</translation>
+    </message>
+    <message>
+        <source>TinyMT Seed</source>
+        <translation>Seed TinyMT</translation>
+    </message>
+    <message>
+        <source>Launch</source>
+        <translation>Lancement</translation>
+    </message>
+    <message>
+        <source>Base Start</source>
+        <translation>Start de base</translation>
+    </message>
+    <message>
+        <source>This Start</source>
+        <translation>Start de ce lancement</translation>
+    </message>
+    <message>
+        <source>Time ± (ms)</source>
+        <translation>Temps ± (ms)</translation>
+    </message>
+    <message>
+        <source>Clock Min (ms)</source>
+        <translation>Horloge min (ms)</translation>
+    </message>
+    <message>
+        <source>Clock Max (ms)</source>
+        <translation>Horloge max (ms)</translation>
+    </message>
+    <message>
+        <source>Encounter (ms)</source>
+        <translation>Rencontre (ms)</translation>
+    </message>
+    <message>
+        <source>Advance</source>
+        <translation>Avance</translation>
+    </message>
+    <message>
+        <source>Advance ±</source>
+        <translation>Avance ±</translation>
+    </message>
+    <message>
+        <source>Expected Matches</source>
+        <translation>Résultats attendus</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Recherche</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Press → Reseed</source>
+        <translation>Appui → Reseed</translation>
+    </message>
+    <message>
+        <source>Load (no draw)</source>
+        <translation>Chargement (sans tirage)</translation>
+    </message>
+    <message>
+        <source>Save Latency Min</source>
+        <translation>Latence de sauvegarde min</translation>
+    </message>
+    <message>
+        <source>Save Latency Max</source>
+        <translation>Latence de sauvegarde max</translation>
+    </message>
+    <message>
+        <source>Flee (no draw)</source>
+        <translation>Fuite (sans tirage)</translation>
+    </message>
+    <message>
+        <source>Save Menu (no draw)</source>
+        <translation>Menu de sauvegarde (sans tirage)</translation>
+    </message>
+    <message>
+        <source>Battle Draws</source>
+        <translation>Tirages du combat</translation>
+    </message>
+    <message>
+        <source>t − TinyMT (ms)</source>
+        <translation>t − TinyMT (ms)</translation>
+    </message>
+    <message>
+        <source>Launch → TinyMT (ms)</source>
+        <translation>Lancement → TinyMT (ms)</translation>
+    </message>
+    <message>
+        <source>Frame Rate</source>
+        <translation>Fréquence</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>Par défaut</translation>
+    </message>
+    <message>
+        <source>Filters</source>
+        <translation>Filtres</translation>
+    </message>
+    <message>
+        <source>Pokemon 1</source>
+        <translation>Pokémon 1</translation>
+    </message>
+    <message>
+        <source>Pokemon 2</source>
+        <translation>Pokémon 2</translation>
+    </message>
+    <message>
+        <source>Pokemon</source>
+        <translation>Pokémon</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>Niveau</translation>
+    </message>
+    <message>
+        <source>HP</source>
+        <translation>PV</translation>
+    </message>
+    <message>
+        <source>Atk</source>
+        <translation>Attaque</translation>
+    </message>
+    <message>
+        <source>Def</source>
+        <translation>Déf</translation>
+    </message>
+    <message>
+        <source>SpA</source>
+        <translation>Attaque spé</translation>
+    </message>
+    <message>
+        <source>SpD</source>
+        <translation>Déf spé</translation>
+    </message>
+    <message>
+        <source>Spe</source>
+        <translation>Vitesse</translation>
+    </message>
+    <message>
+        <source>Nature</source>
+        <translation>Nature</translation>
+    </message>
+    <message>
+        <source>Ability</source>
+        <translation>Talent</translation>
+    </message>
+    <message>
+        <source>Gender</source>
+        <translation>Sexe</translation>
+    </message>
+    <message>
+        <source>IVs</source>
+        <translation>IV</translation>
+    </message>
+    <message>
+        <source>After Pokemon 1 (ms)</source>
+        <translation>Après le Pokémon 1 (ms)</translation>
+    </message>
+    <message>
+        <source>After Save</source>
+        <translation>Après sauvegarde</translation>
+    </message>
+    <message>
+        <source>Base Seed</source>
+        <translation>Seed de base</translation>
+    </message>
+    <message>
+        <source>Timed</source>
+        <translation>Chronométrée</translation>
+    </message>
+    <message>
+        <source>Untimed</source>
+        <translation>Non chronométrée</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>Tous</translation>
+    </message>
+    <message>
+        <source>After Pokemon 1</source>
+        <translation>Après le Pokémon 1</translation>
+    </message>
+    <message>
+        <source>X/Y only</source>
+        <translation>X/Y uniquement</translation>
+    </message>
+    <message>
+        <source>Select an X or Y profile.</source>
+        <translation>Choisissez un profil X ou Y.</translation>
+    </message>
+    <message>
+        <source>Missing information</source>
+        <translation>Informations manquantes</translation>
+    </message>
+    <message>
+        <source>Please insert missing information</source>
+        <translation>Veuillez saisir les informations manquantes</translation>
+    </message>
+    <message>
+        <source>Invalid settings</source>
+        <translation>Paramètres invalides</translation>
+    </message>
+    <message>
+        <source>Check the windows: minimum &lt;= maximum.</source>
+        <translation>Vérifiez les fenêtres : minimum &lt;= maximum.</translation>
+    </message>
+    <message>
+        <source>(add Pokemon 2)</source>
+        <translation>(ajoutez le Pokémon 2)</translation>
+    </message>
+</context>
+<context>
+    <name>SaveSeedModel6</name>
+    <message>
+        <source>Seed</source>
+        <translation>Seed</translation>
+    </message>
+    <message>
+        <source>Save Output</source>
+        <translation>Sortie sauvegardée</translation>
+    </message>
+    <message>
+        <source>Δ</source>
+        <translation>Δ</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Temps</translation>
+    </message>
+    <message>
+        <source>Δ (ms)</source>
+        <translation>Δ (ms)</translation>
+    </message>
+    <message>
+        <source>Advances</source>
+        <translation>Avances</translation>
+    </message>
+    <message>
+        <source>Advances 2</source>
+        <translation>Avances 2</translation>
+    </message>
+    <message>
+        <source>Clock (ms)</source>
+        <translation>Horloge (ms)</translation>
+    </message>
+</context>
+<context>
     <name>SearchCalls</name>
     <message>
         <source>Search Calls</source>

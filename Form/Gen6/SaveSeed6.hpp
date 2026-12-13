@@ -23,6 +23,7 @@
 #define SAVESEED6_HPP
 
 #include <Core/Gen6/Searchers/SaveSeedSearcher6.hpp>
+#include <QDateTime>
 #include <QWidget>
 #include <optional>
 
@@ -37,7 +38,8 @@ namespace Ui
 }
 
 /**
- * @brief Finds the MT seed of the session after a save, from the previous seed and one or two wild Pokemon
+ * @brief Finds the MT seed of the session after a save, from the previous seed and one or two wild Pokemon; or, in base
+ * seed mode, the seed of a later boot of the same save from a base seed and the 3DS clock
  */
 class SaveSeed6 final : public QWidget
 {
@@ -81,6 +83,8 @@ private:
         std::optional<SaveSeedPokemon6> second;
         s64 nCentre;
         bool timed;
+        bool base; ///< Base seed mode: \p t is the seed window
+        u32 predicted; ///< Base seed mode: base seed + (This Start - Base Start)
     };
 
     Ui::SaveSeed6 *ui;
@@ -88,6 +92,14 @@ private:
     const Profile6 *currentProfile = nullptr;
     SaveSeedModel6 *model;
     SaveSeedSearcher6 *running = nullptr;
+    QString loadedBaseSeed; ///< Base seed and Start as read from the Seed Finder (IVs)'s settings
+    QDateTime loadedBaseStart;
+    QString otherSeed; ///< The seed box's text of the other mode (previous seed or base seed)
+
+    /**
+     * @brief Whether the window searches from a base seed
+     */
+    bool baseMode() const;
 
     /**
      * @brief Console numbers from the Settings box
@@ -114,6 +126,11 @@ private slots:
      * @brief Shows the inputs that apply
      */
     void inputsChanged();
+
+    /**
+     * @brief Sets the advance windows' usual spreads for the mode
+     */
+    void modeChanged();
 
     /**
      * @brief Updates showing profile related information

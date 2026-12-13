@@ -16,7 +16,8 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
- * PokeFinderPlus: new file, X/Y "seed after a save" window (harness-RESULTS §7.4).
+ * PokeFinderPlus: new file, X/Y "seed after a save" window (harness-RESULTS §7.4), and its base seed mode (PART3-ROUTE8-PLAN
+ * §6.1).
  */
 
 #include "SaveSeed6.hpp"
@@ -35,6 +36,7 @@
 #include <QThread>
 #include <QTimeZone>
 #include <QTimer>
+#include <memory>
 
 static const QString settingPrefix = QStringLiteral("saveSeed6");
 
@@ -50,6 +52,23 @@ namespace
     {
         QDateTime start(QDate(2000, 1, 1), QTime(0, 0), QTimeZone::UTC);
         return static_cast<u64>(start.msecsTo(QDateTime(dateTime.date(), dateTime.time(), QTimeZone::UTC)));
+    }
+
+    /// The Seed Finder (IVs)'s base seed Start: a date and a "HH:MM:SS.mmm" clock reading (PokeTimerPlus's 3DS clock)
+    QDateTime baseStart(const QSettings &setting)
+    {
+        QString text = setting.value("seedFinder6/baseTime").toString().trimmed().replace(',', '.');
+        QTime time;
+        for (const char *format : { "H:mm:ss.zzz", "H:mm:ss.z", "H:mm:ss" })
+        {
+            time = QTime::fromString(text, format);
+            if (time.isValid())
+            {
+                break;
+            }
+        }
+        QDate date = setting.value("seedFinder6/baseDate").toDate();
+        return date.isValid() && time.isValid() ? QDateTime(date, time) : QDateTime();
     }
 }
 
@@ -70,10 +89,15 @@ SaveSeed6::SaveSeed6(QWidget *parent) : QWidget(parent), ui(new Ui::SaveSeed6)
     ui->textBoxTinyMT->setValues(InputType::Seed32Bit);
     ui->textBoxEncounterTime->setValues(InputType::Advance32Bit);
     ui->textBoxSecondTime->setValues(InputType::Advance32Bit);
+    ui->textBoxAdvance->setValues(InputType::Advance32Bit);
 
+    ui->comboBoxMode->addItem(tr("After Save"));
+    ui->comboBoxMode->addItem(tr("Base Seed"));
     ui->comboBoxSave->addItem(tr("Timed"));
     ui->comboBoxSave->addItem(tr("Untimed"));
     ui->dateTimeEditLaunch->QDateTimeEdit::setDateTime(QDateTime(QDate(2000, 1, 1), QTime(0, 0)));
+    ui->dateTimeEditBaseStart->QDateTimeEdit::setDateTime(QDateTime(QDate::currentDate(), QTime(0, 0)));
+    ui->dateTimeEditThisStart->QDateTimeEdit::setDateTime(QDateTime(QDate::currentDate(), QTime(0, 0)));
 
     for (int column : { 1, 2 })
     {
@@ -108,16 +132,38 @@ SaveSeed6::SaveSeed6(QWidget *parent) : QWidget(parent), ui(new Ui::SaveSeed6)
         box->setValue(setting.value(box->objectName(), box->value()).toInt());
     }
     ui->doubleSpinBoxFrameRate->setValue(setting.value("frameRate", ui->doubleSpinBoxFrameRate->value()).toDouble());
+    for (QSpinBox *box : { ui->spinBoxClockMin, ui->spinBoxClockMax })
+    {
+        box->setValue(setting.value(box->objectName(), box->value()).toInt());
+    }
+    ui->comboBoxMode->setCurrentIndex(setting.value("mode", 0).toInt());
     if (setting.contains("geometry"))
     {
         this->restoreGeometry(setting.value("geometry").toByteArray());
     }
     setting.endGroup();
 
+    // The base seed is the Seed Finder (IVs)'s (its "Set as Base Seed…"): one base per save, shared by both windows
+    loadedBaseSeed = setting.value("seedFinder6/baseSeed").toString();
+    loadedBaseStart = baseStart(setting);
+    ui->textBoxPreviousSeed->setText(baseMode() ? loadedBaseSeed : QString());
+    otherSeed = baseMode() ? QString() : loadedBaseSeed;
+    if (baseMode())
+    {
+        ui->spinBoxAdvanceSpread->setValue(300);
+        ui->spinBoxSecondSpread->setValue(300);
+    }
+    if (loadedBaseStart.isValid())
+    {
+        ui->dateTimeEditBaseStart->QDateTimeEdit::setDateTime(loadedBaseStart);
+        ui->dateTimeEditThisStart->QDateTimeEdit::setDateTime(QDateTime(QDate::currentDate(), QTime(0, 0)));
+    }
+
     connect(ui->profileDisplay, &ProfileDisplay6::profileChanged, this, &SaveSeed6::profileChanged);
     connect(ui->profileDisplay, &ProfileDisplay6::profilesChanged, this, &SaveSeed6::profilesChanged);
     connect(ui->pushButtonSearch, &QPushButton::clicked, this, &SaveSeed6::startSearch);
     connect(ui->pushButtonDefaults, &QPushButton::clicked, this, &SaveSeed6::defaults);
+    connect(ui->comboBoxMode, &QComboBox::currentIndexChanged, this, &SaveSeed6::modeChanged);
     connect(ui->comboBoxSave, &QComboBox::currentIndexChanged, this, &SaveSeed6::inputsChanged);
     connect(ui->checkBoxTinyMT, &QCheckBox::toggled, this, [this](bool checked) {
         ui->spinBoxTimeSpread->setValue(checked ? 100 : 1000);
@@ -139,7 +185,10 @@ SaveSeed6::SaveSeed6(QWidget *parent) : QWidget(parent), ui(new Ui::SaveSeed6)
         connect(box, &QComboBox::currentIndexChanged, this, &SaveSeed6::updateEstimate);
     }
     connect(ui->doubleSpinBoxFrameRate, &QDoubleSpinBox::valueChanged, this, &SaveSeed6::updateEstimate);
-    connect(ui->dateTimeEditLaunch, &QDateTimeEdit::dateTimeChanged, this, &SaveSeed6::updateEstimate);
+    for (QDateTimeEdit *edit : { ui->dateTimeEditLaunch, ui->dateTimeEditBaseStart, ui->dateTimeEditThisStart })
+    {
+        connect(edit, &QDateTimeEdit::dateTimeChanged, this, &SaveSeed6::updateEstimate);
+    }
 
     updateProfiles();
     inputsChanged();
@@ -160,8 +209,23 @@ SaveSeed6::~SaveSeed6()
         setting.setValue(box->objectName(), box->value());
     }
     setting.setValue("frameRate", ui->doubleSpinBoxFrameRate->value());
+    for (QSpinBox *box : { ui->spinBoxClockMin, ui->spinBoxClockMax })
+    {
+        setting.setValue(box->objectName(), box->value());
+    }
+    setting.setValue("mode", ui->comboBoxMode->currentIndex());
     setting.setValue("geometry", this->saveGeometry());
     setting.endGroup();
+
+    // A base seed typed here goes back to the Seed Finder (IVs); untouched, it leaves the one set there alone
+    QDateTime start = ui->dateTimeEditBaseStart->dateTime();
+    QString baseSeed = baseMode() ? ui->textBoxPreviousSeed->text() : otherSeed;
+    if (!baseSeed.isEmpty() && (baseSeed != loadedBaseSeed || start != loadedBaseStart))
+    {
+        setting.setValue("seedFinder6/baseSeed", baseSeed);
+        setting.setValue("seedFinder6/baseDate", start.date());
+        setting.setValue("seedFinder6/baseTime", start.time().toString("HH:mm:ss.zzz"));
+    }
 
     delete ui;
 }
@@ -169,6 +233,11 @@ SaveSeed6::~SaveSeed6()
 void SaveSeed6::updateProfiles()
 {
     ui->profileDisplay->updateProfiles();
+}
+
+bool SaveSeed6::baseMode() const
+{
+    return ui->comboBoxMode->currentIndex() == 1;
 }
 
 SaveSeedConstants6 SaveSeed6::constants() const
@@ -233,9 +302,28 @@ std::optional<SaveSeed6::Search> SaveSeed6::search() const
 {
     SaveSeedConstants6 c = constants();
     Search s;
-    s.timed = ui->comboBoxSave->currentIndex() == 0;
+    s.base = baseMode();
+    s.timed = !s.base && ui->comboBoxSave->currentIndex() == 0;
+    s.nCentre = 0;
+    s.predicted = 0;
 
-    if (s.timed)
+    if (s.base)
+    {
+        // seed = base seed + (This Start - Base Start) + the clock window; Pokemon 2 is placed in advances after Pokemon 1
+        if (ui->textBoxPreviousSeed->text().isEmpty() || ui->textBoxAdvance->text().isEmpty()
+            || ui->spinBoxClockMin->value() > ui->spinBoxClockMax->value())
+        {
+            return std::nullopt;
+        }
+        u32 base = ui->textBoxPreviousSeed->getUInt();
+        u64 baseStart = msSince2000(ui->dateTimeEditBaseStart->dateTime());
+        u64 thisStart = msSince2000(ui->dateTimeEditThisStart->dateTime());
+        s.predicted = SaveSeedMath6::baseSeedWindow(base, baseStart, thisStart, { 0, 0 }).first;
+        s.t = SaveSeedMath6::baseSeedWindow(base, baseStart, thisStart, { ui->spinBoxClockMin->value(), ui->spinBoxClockMax->value() });
+        s.n = { 0, 0 };
+        s.advance = around(ui->textBoxAdvance->getUInt(), ui->spinBoxAdvanceSpread->value());
+    }
+    else if (s.timed)
     {
         if (ui->textBoxEncounterAdvance->text().isEmpty() || ui->textBoxSaveTimer->text().isEmpty())
         {
@@ -258,28 +346,31 @@ std::optional<SaveSeed6::Search> SaveSeed6::search() const
         s.nCentre = 0;
     }
 
-    u32 time;
-    if (ui->checkBoxTinyMT->isChecked())
+    if (!s.base)
     {
-        if (ui->textBoxTinyMT->text().isEmpty())
+        u32 time;
+        if (ui->checkBoxTinyMT->isChecked())
+        {
+            if (ui->textBoxTinyMT->text().isEmpty())
+            {
+                return std::nullopt;
+            }
+            time = SaveSeedMath6::timeFromTiny(c, ui->textBoxTinyMT->getUInt());
+        }
+        else
+        {
+            time = SaveSeedMath6::timeFromClock(c, msSince2000(ui->dateTimeEditLaunch->dateTime()));
+        }
+        u32 timeSpread = ui->spinBoxTimeSpread->value();
+        s.t = { time - timeSpread, time + timeSpread };
+
+        if (ui->textBoxEncounterTime->text().isEmpty())
         {
             return std::nullopt;
         }
-        time = SaveSeedMath6::timeFromTiny(c, ui->textBoxTinyMT->getUInt());
+        s64 advance = SaveSeedMath6::encounterAdvance(c, SaveSeedMath6::frames(c, ui->textBoxEncounterTime->getUInt()));
+        s.advance = around(advance, ui->spinBoxAdvanceSpread->value());
     }
-    else
-    {
-        time = SaveSeedMath6::timeFromClock(c, msSince2000(ui->dateTimeEditLaunch->dateTime()));
-    }
-    u32 timeSpread = ui->spinBoxTimeSpread->value();
-    s.t = { time - timeSpread, time + timeSpread };
-
-    if (ui->textBoxEncounterTime->text().isEmpty())
-    {
-        return std::nullopt;
-    }
-    s64 advance = SaveSeedMath6::encounterAdvance(c, SaveSeedMath6::frames(c, ui->textBoxEncounterTime->getUInt()));
-    s.advance = around(advance, ui->spinBoxAdvanceSpread->value());
 
     auto first = pokemon(1);
     if (!first)
@@ -296,7 +387,8 @@ std::optional<SaveSeed6::Search> SaveSeed6::search() const
             return std::nullopt;
         }
         s.second = second;
-        s64 delta = SaveSeedMath6::secondDelta(c, SaveSeedMath6::frames(c, ui->textBoxSecondTime->getUInt()));
+        s64 delta = s.base ? static_cast<s64>(ui->textBoxSecondTime->getUInt())
+                           : SaveSeedMath6::secondDelta(c, SaveSeedMath6::frames(c, ui->textBoxSecondTime->getUInt()));
         s.delta = around(delta, ui->spinBoxSecondSpread->value());
     }
     return s;
@@ -317,19 +409,55 @@ void SaveSeed6::defaults()
     ui->doubleSpinBoxFrameRate->setValue(c.frameRate);
 }
 
+void SaveSeed6::modeChanged()
+{
+    bool base = baseMode();
+    ui->spinBoxAdvanceSpread->setValue(base ? 300 : 30);
+    ui->spinBoxSecondSpread->setValue(base ? 300 : 30);
+    QString seed = ui->textBoxPreviousSeed->text();
+    ui->textBoxPreviousSeed->setText(otherSeed);
+    otherSeed = seed;
+    if (!running)
+    {
+        // The other mode's rows have other columns
+        model->clearModel();
+        model->setWindows({ }, { }, { }, ui->checkBoxPokemon2->isChecked(), base);
+    }
+    inputsChanged();
+}
+
 void SaveSeed6::inputsChanged()
 {
-    bool timed = ui->comboBoxSave->currentIndex() == 0;
+    bool base = baseMode();
+    bool timed = !base && ui->comboBoxSave->currentIndex() == 0;
+    bool untimed = !base && !timed;
+    ui->labelPreviousSeed->setText(base ? tr("Base Seed") : tr("Previous Seed"));
+    for (QWidget *widget : std::initializer_list<QWidget *> { ui->labelSave, ui->comboBoxSave, ui->checkBoxTinyMT, ui->textBoxTinyMT,
+                                                              ui->labelLaunch, ui->dateTimeEditLaunch, ui->labelTimeSpread,
+                                                              ui->spinBoxTimeSpread, ui->labelEncounterTime, ui->textBoxEncounterTime })
+    {
+        widget->setVisible(!base);
+    }
+    for (QWidget *widget : std::initializer_list<QWidget *> {
+             ui->labelBaseStart, ui->dateTimeEditBaseStart, ui->labelThisStart, ui->dateTimeEditThisStart, ui->labelClockMin,
+             ui->spinBoxClockMin, ui->labelClockMax, ui->spinBoxClockMax, ui->labelAdvance, ui->textBoxAdvance })
+    {
+        widget->setVisible(base);
+    }
+    // The console numbers only convert the save and the timers
+    ui->groupBoxSettings->setVisible(!base);
+    ui->labelSecondTime->setText(base ? tr("After Pokemon 1") : tr("After Pokemon 1 (ms)"));
+
     ui->labelEncounterAdvance->setVisible(timed);
     ui->textBoxEncounterAdvance->setVisible(timed);
     ui->labelSaveTimer->setVisible(timed);
     ui->textBoxSaveTimer->setVisible(timed);
     ui->labelSaveSpread->setVisible(timed);
     ui->spinBoxSaveSpread->setVisible(timed);
-    ui->labelPlayTime->setVisible(!timed);
-    ui->textBoxPlayTime->setVisible(!timed);
-    ui->labelBattles->setVisible(!timed);
-    ui->spinBoxBattles->setVisible(!timed);
+    ui->labelPlayTime->setVisible(untimed);
+    ui->textBoxPlayTime->setVisible(untimed);
+    ui->labelBattles->setVisible(untimed);
+    ui->spinBoxBattles->setVisible(untimed);
 
     bool tiny = ui->checkBoxTinyMT->isChecked();
     ui->textBoxTinyMT->setEnabled(tiny);
@@ -378,7 +506,8 @@ void SaveSeed6::startSearch()
         return;
     }
 
-    auto *searcher = new SaveSeedSearcher6(ui->textBoxPreviousSeed->getUInt(), s->n, s->t, s->advance, s->first);
+    auto *searcher = s->base ? new SaveSeedSearcher6(s->t, s->advance, s->first)
+                             : new SaveSeedSearcher6(ui->textBoxPreviousSeed->getUInt(), s->n, s->t, s->advance, s->first);
     if (s->second)
     {
         searcher->setSecond(s->delta, *s->second);
@@ -398,9 +527,14 @@ void SaveSeed6::startSearch()
     model->clearModel();
     SaveSeedWindow6 n { s->nCentre, s->timed ? static_cast<s64>(s->n.second - s->n.first) / 2 : 0 };
     SaveSeedWindow6 t { static_cast<s64>(s->t.first + (s->t.second - s->t.first) / 2), static_cast<s64>(s->t.second - s->t.first) / 2 };
+    if (s->base)
+    {
+        // The clock column counts from the predicted seed (This Start - Base Start)
+        t = { s->predicted, std::max<s64>(1, std::max(std::abs(ui->spinBoxClockMin->value()), std::abs(ui->spinBoxClockMax->value()))) };
+    }
     SaveSeedWindow6 advance { static_cast<s64>(s->advance.first + s->advance.second) / 2,
                               static_cast<s64>(s->advance.second - s->advance.first) / 2 };
-    model->setWindows(n, t, advance, s->second.has_value());
+    model->setWindows(n, t, advance, s->second.has_value(), s->base);
 
     ui->pushButtonSearch->setEnabled(false);
     ui->pushButtonCancel->setEnabled(true);
@@ -453,12 +587,13 @@ void SaveSeed6::updateEstimate()
         ui->labelExpectedValue->setText("-");
         return;
     }
-    SaveSeedSearcher6 estimate(0, s->n, s->t, s->advance, s->first);
+    std::unique_ptr<SaveSeedSearcher6> estimate = s->base ? std::make_unique<SaveSeedSearcher6>(s->t, s->advance, s->first)
+                                                          : std::make_unique<SaveSeedSearcher6>(0, s->n, s->t, s->advance, s->first);
     if (s->second)
     {
-        estimate.setSecond(s->delta, *s->second);
+        estimate->setSecond(s->delta, *s->second);
     }
-    double expected = estimate.expectedFalseMatches();
+    double expected = estimate->expectedFalseMatches();
     QString text = QString::number(expected, 'g', 3);
     if (expected > 0.1 && !s->second)
     {
