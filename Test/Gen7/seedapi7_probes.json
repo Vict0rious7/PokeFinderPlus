@@ -1,0 +1,9 @@
+{
+  "_comment": "PokeFinderPlus: needle -> seed probes for odanado's Gen 7 seed service. Used offline by Test/Gen7/SeedApi7Test (our SFMT must reproduce them) and live by Tools/check_seed_api.py (the scheduled workflow .github/workflows/seed-api-check.yaml). Sources: odanado/rng-api tests/test_search.py (first three); the last one was made from seed bd1646f7 and checked against the live service on 2026-12-14.",
+  "probes": [
+    { "game": "sm",   "screen": "continue", "needles": [6, 10, 9, 15, 10, 0, 2, 7, 5, 8], "seed": "bd1646f7", "add": 0 },
+    { "game": "usum", "screen": "continue", "needles": [9, 10, 7, 11, 12, 15, 7, 7],       "seed": "c31a2f06", "add": 0 },
+    { "game": "usum", "screen": "name",     "needles": [9, 10, 7, 11, 12, 15, 7, 7, 0],    "seed": "84550450", "add": 0 },
+    { "game": "sm",   "screen": "name",     "needles": [10, 10, 4, 12, 16, 10, 1, 12, 3, 8], "seed": "bd1646f7", "add": 1 }
+  ]
+}

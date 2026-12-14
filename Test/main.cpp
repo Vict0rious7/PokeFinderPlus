@@ -72,6 +72,7 @@
 #include <Test/Gen6/StaticGenerator6Test.hpp> // PokeFinderPlus
 #include <Test/Gen6/WildGenerator6Test.hpp> // PokeFinderPlus
 #include <Test/Gen6/OrasTidTest.hpp> // PokeFinderPlus
+#include <Test/Gen7/SeedApi7Test.hpp> // PokeFinderPlus
 #include <Test/Gen6/XYTidTest.hpp> // PokeFinderPlus
 #include <Test/Gen8/EggGenerator8Test.hpp>
 #include <Test/Gen8/EventGenerator8Test.hpp>
@@ -178,6 +179,7 @@ int main()
     status += runTest<WildGenerator6Test>(fails);
     status += runTest<XYTidTest>(fails);
     status += runTest<OrasTidTest>(fails); // PokeFinderPlus
+    status += runTest<SeedApi7Test>(fails); // PokeFinderPlus
 
     // Gen 8
     status += runTest<IDGenerator8Test>(fails);

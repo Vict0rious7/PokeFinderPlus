@@ -247,6 +247,8 @@ set(PROJECT_SOURCES
     Gen6/Wild6.hpp
     Gen6/Tools/SeedFinder6.cpp
     Gen6/Tools/SeedFinder6.hpp
+    Gen7/SeedApiClient7.cpp # PokeFinderPlus
+    Gen7/SeedApiClient7.hpp # PokeFinderPlus
     Gen8/Eggs8.cpp
     Gen8/Eggs8.hpp
     Gen8/Event8.cpp
