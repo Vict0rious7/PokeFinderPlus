@@ -280,6 +280,8 @@ add_library(PokeFinderCore STATIC
     Gen6/States/State6.hpp
     Gen6/XYTid.cpp
     Gen6/XYTid.hpp
+    Gen7/SeedApi7.cpp # PokeFinderPlus
+    Gen7/SeedApi7.hpp # PokeFinderPlus
     Gen8/Den.hpp
     Gen8/EncounterArea8.cpp
     Gen8/EncounterArea8.hpp

@@ -123,6 +123,8 @@ qt_add_executable(PokeFinderTest
     Gen6/OrasTidTest.hpp
     Gen6/XYTidTest.cpp
     Gen6/XYTidTest.hpp
+    Gen7/SeedApi7Test.cpp # PokeFinderPlus
+    Gen7/SeedApi7Test.hpp # PokeFinderPlus
     Gen8/EggGenerator8Test.cpp
     Gen8/EggGenerator8Test.hpp
     Gen8/EventGenerator8Test.cpp

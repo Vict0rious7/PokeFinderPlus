@@ -1,0 +1,36 @@
+# PokeFinderPlus: new file. Weekly live check of the Gen 7 needle -> seed service (odanado's rng-api), which the Gen 7
+# windows depend on. If it stops answering correctly, the run fails and an issue is opened (or commented on): the sign
+# that players must build local seed tables.
+name: Gen 7 seed service
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the service with the test probes
+        run: python3 Tools/check_seed_api.py
+
+      - name: Open or update the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Gen 7 seed service not answering"
+          body="The weekly check failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. If it keeps failing, Gen 7 players need a local seed table."
+          number=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

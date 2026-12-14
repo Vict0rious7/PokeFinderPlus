@@ -31,6 +31,7 @@
         <file alias="egg6_3dsrngtool.json">Gen6/egg6_3dsrngtool.json</file> <!-- PokeFinderPlus -->
         <file alias="xytid_6gentidsearch.json">Gen6/xytid_6gentidsearch.json</file> <!-- PokeFinderPlus -->
         <file alias="orastid_6gentidsearch.json">Gen6/orastid_6gentidsearch.json</file> <!-- PokeFinderPlus -->
+        <file alias="seedapi7_probes.json">Gen7/seedapi7_probes.json</file> <!-- PokeFinderPlus -->
 
         <file alias="dreamradar.json">Gen5/dreamradar.json</file>
         <file alias="egg5.json">Gen5/egg5.json</file>
