@@ -164,10 +164,10 @@ void SeedSearcher6Test::rangedSearch_data()
     QTest::addColumn<u32>("frame2");
 
     // Window mode with a frame above poke6-seed-finder's 3000; gap mode with revivals 1200 timer frames apart, the scene losing
-    // 14 (2DS boot 11) and 20 (the default tolerance's edge)
+    // 14 (2DS boot 11) and 17 (the default tolerance's edge)
     QTest::newRow("window, frame 2 > 3000") << 1u << false << 1520u << 3412u;
     QTest::newRow("gap 1200") << 2u << true << 1037u << 1037u + 1200 + SeedSearcher6::FOSSIL_DRAWS - 14;
-    QTest::newRow("gap 1200, frame 1 low") << 3u << true << 214u << 214u + 1200 + SeedSearcher6::FOSSIL_DRAWS - 20;
+    QTest::newRow("gap 1200, frame 1 low") << 3u << true << 214u << 214u + 1200 + SeedSearcher6::FOSSIL_DRAWS - 17;
 }
 
 void SeedSearcher6Test::rangedSearch()
@@ -190,7 +190,7 @@ void SeedSearcher6Test::rangedSearch()
     settings.frame1 = gap ? std::pair<u32, u32>(200, 1800) : std::pair<u32, u32>(1400, 1600);
     settings.frame2 = { 3300, 3500 };
     settings.gap = gap;
-    settings.gapFrames = 1200 + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS;
+    settings.gapFrames = 1200 + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::revivalSceneLoss(false);
     settings.tolerance = 5;
     settings.pokemon = Encounters6::getStaticEncounter(Game::X, 4, 2);
     settings.filter = { traitsOf(fossil1), traitsOf(fossil2) };
@@ -351,17 +351,23 @@ void SeedSearcher6Test::timerTarget()
 
 void SeedSearcher6Test::beeps()
 {
-    // 2DS, X, 2026-12-12: Old Amber on beep 1800 gave frames 1120-1148 on boots 2-12
-    auto [first, last] = SeedSearcher6::beepFrames(1800);
-    QCOMPARE(first, 1090u);
-    QCOMPARE(last, 1190u);
-    for (u32 frame : { 1123u, 1143u, 1139u, 1141u, 1120u, 1146u, 1136u, 1148u, 1145u })
+    // PokeTimerPlus's Full Search profile: title press on 1000, revivals on 2400 and 3600
+    QCOMPARE(SeedSearcher6::TITLE_BEEP, 1000u);
+    auto [first, last] = SeedSearcher6::beepFrames(SeedSearcher6::BEEP1, false);
+    QCOMPARE(first, 1258u);
+    QCOMPARE(last, 1358u);
+    auto [orasFirst, orasLast] = SeedSearcher6::beepFrames(SeedSearcher6::BEEP1, true);
+    QCOMPARE(orasFirst, 1078u);
+    QCOMPARE(orasLast, 1178u);
+    // Omega Ruby, video of a console: timer frames from the title press to the revival press, and the frame found
+    for (auto [timer, frame] : { std::pair { 1017u, 745u }, std::pair { 1121u, 850u }, std::pair { 1032u, 759u } })
     {
-        QVERIFY(frame >= first && frame <= last);
+        auto [low, high] = SeedSearcher6::beepFrames(SeedSearcher6::TITLE_BEEP + timer, true);
+        QVERIFY(frame >= low + 48 && frame <= high - 48);
     }
-    // Beeps 1800 and 3000: frame 2 = frame 1 + 1200 + 11 - 15 +- 5; boot 11 was 1197 apart, boot 2 1195
-    u32 gapFrames = 3000 - 1800 + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS;
-    for (u32 apart : { 1197u, 1195u })
+    // Frame 2 = frame 1 + 1200 + 11 - 12 +- 5: the seven pairs of X revivals 1200 timer frames apart (2DS, 3DS XL)
+    u32 gapFrames = SeedSearcher6::BEEP2 - SeedSearcher6::BEEP1 + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::revivalSceneLoss(false);
+    for (u32 apart : { 1195u, 1197u, 1201u, 1199u, 1203u, 1199u, 1197u })
     {
         QVERIFY(apart + 5 >= gapFrames && apart <= gapFrames + 5);
     }
@@ -369,12 +375,12 @@ void SeedSearcher6Test::beeps()
     // A full search set up from the beeps finds a synthetic seed revived that way
     std::mt19937 rng(11);
     u32 seed = rng();
-    State6 fossil1 = fossilAt(seed, 1145);
-    State6 fossil2 = fossilAt(seed, 1145 + 1197);
+    State6 fossil1 = fossilAt(seed, 1305);
+    State6 fossil2 = fossilAt(seed, 1305 + 1197);
     FullSearch6 settings;
     widen(fossil1.getIVs(), rng, settings.min1, settings.max1);
     widen(fossil2.getIVs(), rng, settings.min2, settings.max2);
-    settings.frame1 = SeedSearcher6::beepFrames(1800);
+    settings.frame1 = SeedSearcher6::beepFrames(SeedSearcher6::BEEP1, false);
     settings.gap = true;
     settings.gapFrames = gapFrames;
     settings.tolerance = 5;
@@ -385,7 +391,7 @@ void SeedSearcher6Test::beeps()
     bool found = false;
     for (const auto &r : run(searcher))
     {
-        found |= r.seed == seed && r.frame1 == 1145 && r.frame2 == 1145 + 1197;
+        found |= r.seed == seed && r.frame1 == 1305 && r.frame2 == 1305 + 1197;
     }
     QVERIFY(found);
 }
