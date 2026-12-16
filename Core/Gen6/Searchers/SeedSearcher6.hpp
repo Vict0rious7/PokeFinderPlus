@@ -70,7 +70,7 @@ struct FullSearch6
     std::array<u8, 6> max2 { };
     std::pair<u32, u32> frame2 { }; ///< Inclusive window, starting at least 6 frames after frame1's end (window mode)
     bool gap = false; ///< Frame 2 = frame 1 + gapFrames +- tolerance instead of the frame2 window
-    u32 gapFrames = 0; ///< In MT outputs: timer frames + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::REVIVAL_SCENE_LOSS
+    u32 gapFrames = 0; ///< In MT outputs: timer frames + SeedSearcher6::FOSSIL_DRAWS - SeedSearcher6::revivalSceneLoss
     u32 tolerance = 0;
     const StaticTemplate6 *pokemon = nullptr; ///< Template for the traits and the filter below (nullptr: neither)
     std::array<SeedTraits6, 2> filter { }; ///< Traits each Pokemon must have (255 = any)
@@ -94,22 +94,43 @@ public:
     /// nature, gender. Two revivals T timer frames apart are T + FOSSIL_DRAWS frames apart here.
     static constexpr u32 FOSSIL_DRAWS = 11;
 
-    /// Frames the revival scene loses against the timer (2DS, X, 2026-12-12: 14 and 16 on boot 11, 16 on boot 2; the same over
-    /// 1200 and 60000 timer frames). Two revivals T timer frames apart with no menu between are T + FOSSIL_DRAWS -
-    /// REVIVAL_SCENE_LOSS frames apart, +- 3.
-    static constexpr u32 REVIVAL_SCENE_LOSS = 15;
+    /// Frames the revival scene loses against the timer: two revivals T timer frames apart with no menu between are
+    /// T + FOSSIL_DRAWS - revivalSceneLoss frames apart. X / Y: 1195 to 1203 apart for 1200 (seven pairs, 2DS and 3DS XL, 2026-12-12 to
+    /// 15), so 8 to 16. Omega Ruby / Alpha Sapphire: 5.5 +- 3 (one pair, from a video of a console).
+    static constexpr u32 revivalSceneLoss(bool oras)
+    {
+        return oras ? 6 : 12;
+    }
 
-    /// Seed Finder frame of a revival on PokeTimerPlus beep B: B - BEEP_FRAME_OFFSET (2DS, X, 2026-12-12: HOME A on the timer's
-    /// start, Continue on 720, Old Amber on 1800 gave frames 1120-1148 over boots 2-12)
-    static constexpr u32 BEEP_FRAME_OFFSET = 660;
+    /// PokeTimerPlus's Full Search profile, the same beeps for the four games: HOME A on the timer's start, the A that leaves the
+    /// title screen on TITLE_BEEP, two revivals on BEEP1 and BEEP2. The title press makes the seed and starts the MT; Continue
+    /// changes nothing (X 1.5 and Alpha Sapphire 1.4 in an emulator, 2026-12-16).
+    static constexpr u32 TITLE_BEEP = 1000;
+    static constexpr u32 BEEP1 = 2400;
+    static constexpr u32 BEEP2 = 3600;
 
-    /// Frames searched on each side of beep - BEEP_FRAME_OFFSET
+    /// Timer frames from the title press to frame 0 here: the loads before and after Continue, less the fossil's delay. Omega
+    /// Ruby / Alpha Sapphire: 271 to 272 (three boots, video of a console). X / Y: about 92, from a console video (101) less the
+    /// shorter load of the fossil lab (9), and 82 in the emulator.
+    static constexpr u32 titleToFrame(bool oras)
+    {
+        return oras ? 272 : 92;
+    }
+
+    /// Seed Finder frame of a revival on PokeTimerPlus beep B: B - beepFrameOffset
+    static constexpr u32 beepFrameOffset(bool oras)
+    {
+        return TITLE_BEEP + titleToFrame(oras);
+    }
+
+    /// Frames searched on each side of beep - beepFrameOffset
     static constexpr u32 BEEP_WINDOW = 50;
 
     /// Frame window of a revival on beep \p beep
-    static constexpr std::pair<u32, u32> beepFrames(u32 beep)
+    static constexpr std::pair<u32, u32> beepFrames(u32 beep, bool oras)
     {
-        u32 center = beep > BEEP_FRAME_OFFSET ? beep - BEEP_FRAME_OFFSET : 0;
+        u32 offset = beepFrameOffset(oras);
+        u32 center = beep > offset ? beep - offset : 0;
         return { center > BEEP_WINDOW ? center - BEEP_WINDOW : 0, center + BEEP_WINDOW };
     }
 

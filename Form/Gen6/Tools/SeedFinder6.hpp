@@ -75,6 +75,7 @@ private:
     QSpinBox *beepTolerance;
     QSpinBox *quickBeep; // the same beep as beep1
     QLabel *frames1Hint;
+    QLabel *gapHint;
     QLabel *quickFramesHint;
     QWidget *beepRow1;
     QWidget *framesRow1;
@@ -149,6 +150,7 @@ private slots:
 
     /// Frame windows shown next to the beeps
     void beepsChanged();
+    bool isOras() const;
 
     /// Time since the base seed from the two Starts, into the time filter
     void startsChanged();

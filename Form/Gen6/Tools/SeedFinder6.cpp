@@ -278,8 +278,8 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     QPushButton *calculator1;
     form1->addRow(tr("Min IVs"), ivRow(ivs1Min, 0, "spinBoxIV1Min", &calculator1));
     form1->addRow(tr("Max IVs"), ivRow(ivs1Max, 31, "spinBoxIV1Max"));
-    // PokeFinderPlus: the revival's PokeTimerPlus beep; its frames are beep - 660 +- 50 (2DS)
-    beep1 = spin(SeedSearcher6::BEEP_FRAME_OFFSET, SeedSearcher6::MAX_FRAME + SeedSearcher6::BEEP_FRAME_OFFSET, 1800);
+    // PokeFinderPlus: the revival's PokeTimerPlus beep (its Full Search profile); the frames depend on the game (beepFrames)
+    beep1 = spin(SeedSearcher6::TITLE_BEEP, SeedSearcher6::MAX_FRAME + SeedSearcher6::TITLE_BEEP, SeedSearcher6::BEEP1);
     beep1->setObjectName("spinBoxBeep1");
     frames1Hint = new QLabel;
     beepRow1 = rowOf({ beep1, frames1Hint });
@@ -293,8 +293,8 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     QPushButton *calculator2;
     form2->addRow(tr("Min IVs"), ivRow(ivs2Min, 0, "spinBoxIV2Min", &calculator2));
     form2->addRow(tr("Max IVs"), ivRow(ivs2Max, 31, "spinBoxIV2Max"));
-    // PokeFinderPlus: second revival's beep; gap = beep 2 - beep 1 timer frames (+ 11 - 15 in MT frames)
-    beep2 = spin(SeedSearcher6::BEEP_FRAME_OFFSET, SeedSearcher6::MAX_FRAME + SeedSearcher6::BEEP_FRAME_OFFSET, 3000);
+    // PokeFinderPlus: second revival's beep; gap = beep 2 - beep 1 timer frames (+ 11 - the scene's loss)
+    beep2 = spin(SeedSearcher6::TITLE_BEEP, SeedSearcher6::MAX_FRAME + SeedSearcher6::TITLE_BEEP, SeedSearcher6::BEEP2);
     beep2->setObjectName("spinBoxBeep2");
     beepTolerance = spin(0, 500, 5);
     beepTolerance->setObjectName("spinBoxBeepTolerance");
@@ -315,12 +315,13 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     gapRow->setContentsMargins(0, 0, 0, 0);
     gap = spin(6, SeedSearcher6::MAX_FRAME, 1200);
     gap->setObjectName("spinBoxGap");
-    tolerance = spin(0, 500, 5); // 2DS (2026-12-12): the scene loses 15 +- 1 (boots 2 and 11), presses add about +- 2
+    tolerance = spin(0, 500, 5); // the scene's loss varies by +- 4, presses included
     tolerance->setObjectName("spinBoxTolerance");
     // Gap in timer frames between the two revivals; the first revival's draws come on top, the revival scene's loss off
     gapRow->addWidget(new QLabel(tr("Frame 1 +")));
     gapRow->addWidget(gap);
-    gapRow->addWidget(new QLabel(QString("+ %1 − %2 ±").arg(SeedSearcher6::FOSSIL_DRAWS).arg(SeedSearcher6::REVIVAL_SCENE_LOSS)));
+    gapHint = new QLabel;
+    gapRow->addWidget(gapHint);
     gapRow->addWidget(tolerance);
     gapRow->addStretch();
     frame2Pages->addWidget(gapWidget);
@@ -349,7 +350,7 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
     QPushButton *calculatorQuick;
     quickForm->addRow(tr("Min IVs"), ivRow(ivMin, 0, "spinBoxIVMin", &calculatorQuick));
     quickForm->addRow(tr("Max IVs"), ivRow(ivMax, 31, "spinBoxIVMax"));
-    quickBeep = spin(SeedSearcher6::BEEP_FRAME_OFFSET, SeedSearcher6::MAX_FRAME + SeedSearcher6::BEEP_FRAME_OFFSET, 1800);
+    quickBeep = spin(SeedSearcher6::TITLE_BEEP, SeedSearcher6::MAX_FRAME + SeedSearcher6::TITLE_BEEP, SeedSearcher6::BEEP1);
     quickBeep->setObjectName("spinBoxQuickBeep");
     quickFramesHint = new QLabel;
     quickForm->addRow(tr("Beep"), rowOf({ quickBeep, quickFramesHint }));
@@ -532,6 +533,20 @@ SeedFinder6::SeedFinder6(QWidget *parent) : QWidget(parent)
             setting.remove(from);
         }
     }
+    // The beeps of the first profile (Continue on 720, then 1800 and 3000) become the new ones, once; other beeps stay
+    if (!setting.contains("seedFinder6/titleBeep"))
+    {
+        for (auto [key, before, now] :
+             { std::tuple { "spinBoxBeep1", 1800, SeedSearcher6::BEEP1 }, std::tuple { "spinBoxQuickBeep", 1800, SeedSearcher6::BEEP1 },
+               std::tuple { "spinBoxBeep2", 3000, SeedSearcher6::BEEP2 } })
+        {
+            if (setting.value(QString("seedFinder6/") + key).toInt() == before)
+            {
+                setting.setValue(QString("seedFinder6/") + key, now);
+            }
+        }
+        setting.setValue("seedFinder6/titleBeep", SeedSearcher6::TITLE_BEEP);
+    }
     quick->setChecked(setting.value("seedFinder6/quick", false).toBool());
     baseSeed->setText(setting.value("seedFinder6/baseSeed").toString());
     baseDate->setDate(setting.value("seedFinder6/baseDate", QDate::currentDate()).toDate());
@@ -612,6 +627,13 @@ void SeedFinder6::gameChanged(int index)
     frame2Max->setValue(xy ? 1900 : 1700);
     quickMin->setValue(xy ? 750 : 600);
     quickMax->setValue(xy ? 900 : 800);
+    gapHint->setText(QString("+ %1 − %2 ±").arg(SeedSearcher6::FOSSIL_DRAWS).arg(SeedSearcher6::revivalSceneLoss(!xy)));
+    beepsChanged();
+}
+
+bool SeedFinder6::isOras() const
+{
+    return game->currentIndex() == 1;
 }
 
 void SeedFinder6::pokemonChanged(int index)
@@ -678,7 +700,7 @@ void SeedFinder6::methodChanged()
 
 void SeedFinder6::beepsChanged()
 {
-    auto [first, last] = SeedSearcher6::beepFrames(beep1->value());
+    auto [first, last] = SeedSearcher6::beepFrames(beep1->value(), isOras());
     QString text = tr("Frames %1–%2").arg(first).arg(last);
     frames1Hint->setText(text);
     quickFramesHint->setText(text);
@@ -824,14 +846,15 @@ void SeedFinder6::startSearch()
         settings.min1 = values(ivs1Min);
         settings.max1 = values(ivs1Max);
         bool beeps = method->currentIndex() == 0;
-        settings.frame1 = beeps ? SeedSearcher6::beepFrames(beep1->value()) : std::pair<u32, u32>(frame1Min->value(), frame1Max->value());
+        settings.frame1
+            = beeps ? SeedSearcher6::beepFrames(beep1->value(), isOras()) : std::pair<u32, u32>(frame1Min->value(), frame1Max->value());
         settings.min2 = values(ivs2Min);
         settings.max2 = values(ivs2Max);
         settings.frame2 = { frame2Min->value(), frame2Max->value() };
         settings.gap = beeps || frame2Mode->currentIndex() == 1;
         int timerGap = beeps ? beep2->value() - beep1->value() : gap->value();
-        settings.gapFrames = static_cast<u32>(
-            std::max(0, timerGap + static_cast<int>(SeedSearcher6::FOSSIL_DRAWS) - static_cast<int>(SeedSearcher6::REVIVAL_SCENE_LOSS)));
+        settings.gapFrames = static_cast<u32>(std::max(
+            0, timerGap + static_cast<int>(SeedSearcher6::FOSSIL_DRAWS) - static_cast<int>(SeedSearcher6::revivalSceneLoss(isOras()))));
         settings.tolerance = beeps ? beepTolerance->value() : tolerance->value();
         settings.pokemon = fossil;
         ok = searcher->startFullSearch(threads, settings);
@@ -852,7 +875,7 @@ void SeedFinder6::startSearch()
             count = static_cast<u64>(since + margin - from + 1);
         }
         count = std::min<u64>(count, 0xffffffffull - first + 1);
-        std::pair<u32, u32> frames = method->currentIndex() == 0 ? SeedSearcher6::beepFrames(quickBeep->value())
+        std::pair<u32, u32> frames = method->currentIndex() == 0 ? SeedSearcher6::beepFrames(quickBeep->value(), isOras())
                                                                  : std::pair<u32, u32>(quickMin->value(), quickMax->value());
         ok = searcher->startQuickSearch(threads, first, static_cast<u32>(count), values(ivMin), values(ivMax), frames, fossil);
     }

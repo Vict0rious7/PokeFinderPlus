@@ -90,7 +90,7 @@ QVariant SeedModel6::data(const QModelIndex &index, int role) const
             return result.frame2;
         case Gap: // timer frames between the two revivals, as typed in the gap box
             return static_cast<int>(result.frame2 - result.frame1) - static_cast<int>(SeedSearcher6::FOSSIL_DRAWS)
-                + static_cast<int>(SeedSearcher6::REVIVAL_SCENE_LOSS);
+                + static_cast<int>(SeedSearcher6::revivalSceneLoss(pokemon && (pokemon->getVersion() & Game::ORAS) != Game::None));
         }
     }
 
