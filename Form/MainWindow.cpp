@@ -67,6 +67,7 @@
 #include <Form/Gen5/Tools/SHA1CacheFinder.hpp>
 #include <Form/Gen5/Wild5.hpp>
 #include <Form/Gen6/Eggs6.hpp> // PokeFinderPlus
+#include <Form/Gen6/FieldTiny6.hpp> // PokeFinderPlus
 #include <Form/Gen6/IDs6.hpp> // PokeFinderPlus
 #include <Form/Gen6/Profile/ProfileManager6.hpp> // PokeFinderPlus
 #include <Form/Gen6/SaveSeed6.hpp> // PokeFinderPlus
@@ -189,6 +190,7 @@ MainWindow::MainWindow(bool profile, QWidget *parent) : QMainWindow(parent), ui(
     connect(ui->pushButtonWild6, &QPushButton::clicked, this, &MainWindow::openWild6); // PokeFinderPlus
     connect(ui->pushButtonEgg6, &QPushButton::clicked, this, &MainWindow::openEgg6); // PokeFinderPlus
     connect(ui->pushButtonSaveSeed6, &QPushButton::clicked, this, &MainWindow::openSaveSeed6); // PokeFinderPlus
+    connect(ui->pushButtonFieldTiny6, &QPushButton::clicked, this, &MainWindow::openFieldTiny6); // PokeFinderPlus
     connect(ui->pushButtonCelebi2, &QPushButton::clicked, this, &MainWindow::openCelebi2); // PokeFinderPlus
     connect(ui->pushButtonIDs2, &QPushButton::clicked, this, &MainWindow::openIDs2); // PokeFinderPlus
     connect(ui->pushButtonIDs6, &QPushButton::clicked, this, &MainWindow::openIDs6); // PokeFinderPlus
@@ -826,6 +828,16 @@ void MainWindow::openEgg6() // PokeFinderPlus
     }
     egg6->show();
     egg6->raise();
+}
+
+void MainWindow::openFieldTiny6() // PokeFinderPlus
+{
+    if (!fieldTiny6)
+    {
+        fieldTiny6 = new FieldTiny6();
+    }
+    fieldTiny6->show();
+    fieldTiny6->raise();
 }
 
 void MainWindow::openSaveSeed6() // PokeFinderPlus
