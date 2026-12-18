@@ -69,6 +69,15 @@ namespace
             { 0xa2c68e45, 380, 9, 196, { 2197, 2278, 2339, 2405, 2471 }, 2556, 2644, 2716, { 645, 1523 }, { -1, 0, 0 }, 600 },
             { 0x973f7986, 516, 11, 251, { 2242, 2320, 2385, 2449, 2506 }, 2533, 2698, 2773, { 611, 1367, 2137 }, { -1, 0, 0 }, 733 } };
 
+    /// The same with fs2.Field(..., arm=9), the field after a summary read (random.Random(11), timer 23)
+    const Script AFTER_READ[]
+        = { { 0x73cf256d, 613, 23, 214, { 1225, 1313, 1381, 1448, 1536 }, 1799, 2487, 2561, { 703 }, { 2569, 0, 5 }, 783 },
+            { 0xcb008853, 230, 23, 119, { 1214, 1289, 1354, 1415, 1505 }, 1880, 1982, 2056, { 777 }, { 1423, 0, 2 }, 347 },
+            { 0x986e86cb, 445, 23, 210, { 1639, 1705, 1761, 1850, 1910 }, 1960, 2056, 2130, { 653, 1445 }, { 1917, 0, 11 }, 606 },
+            { 0x30b17d0b, 287, 23, 248, { 361, 446, 522, 606, 674 }, 959, 1258, 1332, { }, { -1, 0, 0 }, 387 },
+            { 0xa3ea284d, 341, 23, 222, { 309, 370, 455, 528, 610 }, 912, 1057, 1131, { }, { -1, 0, 0 }, 437 },
+            { 0xb53302fc, 300, 23, 175, { 1852, 1922, 2010, 2084, 2141 }, 2196, 2832, 2906, { 669, 1561 }, { -1, 0, 0 }, 501 } };
+
     std::shared_ptr<const std::vector<u32>> tiny(u32 seed, size_t count)
     {
         auto out = std::make_shared<std::vector<u32>>(count);
@@ -111,6 +120,38 @@ void FieldAim6Test::simulatorMatchesFs2()
         }
     }
     QVERIFY(encounters >= 5); // the scripts cover both cases
+}
+
+void FieldAim6Test::simulatorAfterRead()
+{
+    int encounters = 0;
+    for (const Script &s : AFTER_READ)
+    {
+        FieldSim6 field(tiny(s.seed, s.draws + 4000), s.draws, s.timer, s.npc, 9);
+        field.step(s.moves[0]);
+        for (size_t i = 1; i < s.moves.size(); i++)
+        {
+            field.turn(s.moves[i]);
+        }
+        field.xmenu(s.open, s.close);
+        field.turn(s.aim);
+        field.run(s.aim + 40);
+        QCOMPARE(field.stretches(), s.fires);
+        QCOMPARE(field.drawIndex(), s.finalDraw);
+        if (s.enc[0] < 0)
+        {
+            QVERIFY(!field.encounter().has_value());
+        }
+        else
+        {
+            QVERIFY(field.encounter().has_value());
+            QCOMPARE(field.encounter()->frame, s.enc[0]);
+            QCOMPARE(field.encounter()->horde, s.enc[1] != 0);
+            QCOMPARE(int(field.encounter()->slot), s.enc[2]);
+            encounters++;
+        }
+    }
+    QVERIFY(encounters >= 2);
 }
 
 void FieldAim6Test::slotWeights()

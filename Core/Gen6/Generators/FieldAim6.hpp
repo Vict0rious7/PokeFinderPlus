@@ -146,6 +146,7 @@ struct FieldAimInput6
     u32 tinySeed = 0;
     u32 draws = 0; ///< From the read (Route 8, after a battle)
     std::vector<FieldVariant6> variants; ///< Every timer variant the read left for this seed and draw count
+    int arm = 5; ///< Frame of the idle arm after the first map image: 5 after a battle, 9 after a summary read
     double image = 0; ///< Timer frame of the first map image (the tap the stretches count from)
     double delay = 5; ///< The read's delay: stretch seen minus its draw (frames)
     double visibleLag = 5; ///< Frames from a stretch's draw to its first visible change (emulator, 7 of 7)

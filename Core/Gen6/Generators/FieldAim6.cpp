@@ -280,7 +280,7 @@ std::optional<FieldAimPlan6> FieldAim6::plan(const FieldAimInput6 &input)
         return enc && !enc->horde && std::find(input.targetSlots.begin(), input.targetSlots.end(), enc->slot) != input.targetSlots.end();
     };
     auto sim = [&](const std::vector<std::pair<FieldAimStep6::Action, int>> &acts, int until, const FieldVariant6 &v) {
-        FieldSim6 field(outputs, input.draws, v.timer, v.npc);
+        FieldSim6 field(outputs, input.draws, v.timer, v.npc, input.arm);
         for (const auto &[action, frame] : acts)
         {
             if (action == FieldAimStep6::Action::Step)

@@ -29,6 +29,7 @@ class FieldAim6Test : public QObject
     Q_OBJECT
 private slots:
     void simulatorMatchesFs2();
+    void simulatorAfterRead();
     void slotWeights();
     void planHitsItsTarget();
     void noPlanWithoutVariants();

@@ -34,8 +34,8 @@
 enum class FieldSpot6 : u8
 {
     AmbretteLab, ///< Fossil lab at the reviver: stretch, two wanderers, one person who looks around. After Continue
-    Route8, ///< Route 8 tall grass: stretch, the grass's 16-frame timer, one person who looks around. After a battle
-    Route8Continue ///< Same spot, after Continue
+    Route8, ///< Route 8 tall grass: stretch, the grass's 16-frame timer, one person who looks around. After a battle (template B)
+    Route8Read ///< Same spot, after reading a Pokemon's summary from the X menu (stretch.c's template R: arm + 9, timer phase 23)
 };
 
 /**

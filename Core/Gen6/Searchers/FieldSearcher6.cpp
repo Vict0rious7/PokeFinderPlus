@@ -129,7 +129,7 @@ int FieldModel6::armFrame(FieldSpot6 spot)
         return 7; // first lab image at Continue + 243, arm at + 250 (emulator, card speed 3.87; films 1-3 fit)
     case FieldSpot6::Route8:
         return 5;
-    case FieldSpot6::Route8Continue:
+    case FieldSpot6::Route8Read:
         return 9;
     }
     return 0;

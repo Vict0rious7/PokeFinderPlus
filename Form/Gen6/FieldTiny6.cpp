@@ -48,10 +48,10 @@ namespace
         return static_cast<u64>(start.msecsTo(QDateTime(dateTime.date(), dateTime.time(), QTimeZone::UTC)));
     }
 
-    /// Usual draw window per spot: the lab after Continue (8 to 28 seen), Route 8 after a battle (stretch.c's 30-1030)
+    /// Usual draw window per spot: the lab after Continue (8 to 28 seen), Route 8 after a battle or a read (stretch.c's 30-1030)
     std::pair<int, int> drawsWindow(FieldSpot6 spot)
     {
-        return spot == FieldSpot6::Route8 ? std::make_pair(30, 1030) : std::make_pair(2, 60);
+        return spot == FieldSpot6::AmbretteLab ? std::make_pair(2, 60) : std::make_pair(30, 1030);
     }
 }
 
@@ -71,10 +71,12 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     ui->textBoxAimTiny->setValues(InputType::Seed32Bit);
     ui->textBoxAimSeed->setValues(InputType::Seed32Bit);
     ui->comboBoxAimSpot->addItem(tr("Route 8"));
+    ui->comboBoxAimAfter->addItem(tr("Battle"), FieldModel6::armFrame(FieldSpot6::Route8));
+    ui->comboBoxAimAfter->addItem(tr("Read"), FieldModel6::armFrame(FieldSpot6::Route8Read));
 
     ui->comboBoxSpot->addItem(tr("Ambrette Lab"), static_cast<int>(FieldSpot6::AmbretteLab));
     ui->comboBoxSpot->addItem(tr("Route 8"), static_cast<int>(FieldSpot6::Route8));
-    ui->comboBoxSpot->addItem(tr("Route 8 (Continue)"), static_cast<int>(FieldSpot6::Route8Continue));
+    ui->comboBoxSpot->addItem(tr("Route 8 (After a Read)"), static_cast<int>(FieldSpot6::Route8Read));
     ui->comboBoxSeedFrom->addItem(tr("3DS Clock"));
     ui->comboBoxSeedFrom->addItem(tr("Seed"));
     ui->dateTimeEditStart->QDateTimeEdit::setDateTime(QDateTime(QDate::currentDate(), QTime(0, 0)));
@@ -83,6 +85,7 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     setting.beginGroup(settingPrefix);
     ui->comboBoxSpot->setCurrentIndex(setting.value("spot", 0).toInt());
     ui->comboBoxSeedFrom->setCurrentIndex(setting.value("seedFrom", 0).toInt());
+    ui->comboBoxAimAfter->setCurrentIndex(setting.value("aimAfter", 0).toInt());
     for (QSpinBox *box : findChildren<QSpinBox *>())
     {
         box->setValue(setting.value(box->objectName(), box->value()).toInt());
@@ -125,6 +128,7 @@ FieldTiny6::~FieldTiny6()
     setting.beginGroup(settingPrefix);
     setting.setValue("spot", ui->comboBoxSpot->currentIndex());
     setting.setValue("seedFrom", ui->comboBoxSeedFrom->currentIndex());
+    setting.setValue("aimAfter", ui->comboBoxAimAfter->currentIndex());
     for (QSpinBox *box : findChildren<QSpinBox *>())
     {
         setting.setValue(box->objectName(), box->value());
@@ -367,10 +371,11 @@ void FieldTiny6::profileChanged(const Profile6 &profile)
 
 void FieldTiny6::useRead(const QModelIndex &index)
 {
-    if (!index.isValid() || spot() != FieldSpot6::Route8)
+    if (!index.isValid() || (spot() != FieldSpot6::Route8 && spot() != FieldSpot6::Route8Read))
     {
         return;
     }
+    ui->comboBoxAimAfter->setCurrentIndex(spot() == FieldSpot6::Route8Read ? 1 : 0);
     const FieldResult6 &read = model->getItem(index.row());
     ui->textBoxAimTiny->setText(QString::number(read.seed, 16).toUpper());
     ui->spinBoxAimDraws->setValue(static_cast<int>(read.draws));
@@ -398,6 +403,7 @@ void FieldTiny6::generate()
     FieldAimInput6 input;
     input.tinySeed = ui->textBoxAimTiny->getUInt();
     input.draws = static_cast<u32>(ui->spinBoxAimDraws->value());
+    input.arm = ui->comboBoxAimAfter->currentData().toInt();
     input.image = ui->spinBoxAimImage->value();
     input.delay = ui->doubleSpinBoxAimDelay->value();
     input.now = ui->spinBoxAimNow->value();

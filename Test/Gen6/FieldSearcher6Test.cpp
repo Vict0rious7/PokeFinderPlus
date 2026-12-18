@@ -199,6 +199,29 @@ void FieldSearcher6Test::route8()
     QCOMPARE(draws, std::set<u32> { 412 });
 }
 
+void FieldSearcher6Test::route8AfterRead()
+{
+    // fs2.Field(0x0DDBA11, n0 530, timer 23, NPC 127 = 2 * range(O[529], 60) + 103, arm=9).run(6000).fires, seen 5 frames later
+    FieldInput6 input;
+    input.spot = FieldSpot6::Route8Read;
+    input.seedMin = input.seedMax = 0x0ddba11;
+    input.drawsMin = 400;
+    input.drawsMax = 700;
+    for (int f : { 697, 1443, 2269, 3093, 3951, 4845 })
+    {
+        input.stretches.push_back(f + 5);
+    }
+    input.tolerance = 3;
+    auto delay = FieldModel6::filmDelay(input.spot);
+    input.delayMin = delay.first;
+    input.delayMax = delay.second;
+    auto results = FieldSearcher6(input).searchAll();
+    auto truth = std::find_if(results.begin(), results.end(),
+                              [](const FieldResult6 &result) { return result.draws == 530 && result.timer == 23 && result.look == 127; });
+    QVERIFY(truth != results.end());
+    QVERIFY(std::abs(static_cast<int>(truth->next) - (5637 + 5)) <= 3);
+}
+
 void FieldSearcher6Test::wanderersText()
 {
     std::string text = FieldModel6::wanderersText(A_START, B_START);

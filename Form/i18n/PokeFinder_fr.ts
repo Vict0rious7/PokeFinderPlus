@@ -7499,8 +7499,8 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Route 8</translation>
     </message>
     <message>
-        <source>Route 8 (Continue)</source>
-        <translation>Route 8 (Continuer)</translation>
+        <source>Route 8 (After a Read)</source>
+        <translation>Route 8 (après un résumé)</translation>
     </message>
     <message>
         <source>3DS Clock</source>
@@ -7605,6 +7605,18 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <source>Please insert missing information</source>
         <translation>Veuillez compléter les informations manquantes</translation>
+    </message>
+    <message>
+        <source>After</source>
+        <translation>Après</translation>
+    </message>
+    <message>
+        <source>Battle</source>
+        <translation>Combat</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Résumé</translation>
     </message>
 </context>
 <context>
