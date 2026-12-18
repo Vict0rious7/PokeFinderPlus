@@ -7650,6 +7650,70 @@ Profile is missing or has an incompatible SHA cache.</source>
         <source>Moves</source>
         <translation>Pas</translation>
     </message>
+    <message>
+        <source>Get Taps</source>
+        <translation>Lire les appuis</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Envoyer</translation>
+    </message>
+    <message>
+        <source>Tap Lag</source>
+        <translation>Retard d&apos;appui</translation>
+    </message>
+    <message>
+        <source>Caught</source>
+        <translation>Capturé</translation>
+    </message>
+    <message>
+        <source>Calibrate</source>
+        <translation>Calibrer</translation>
+    </message>
+    <message>
+        <source>No Battle</source>
+        <translation>Pas de combat</translation>
+    </message>
+    <message>
+        <source>Horde</source>
+        <translation>Horde</translation>
+    </message>
+    <message>
+        <source>No Taps</source>
+        <translation>Aucun appui</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus isn&apos;t open.</source>
+        <translation>PokeTimerPlus n&apos;est pas ouvert.</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus has no taps.</source>
+        <translation>PokeTimerPlus n&apos;a aucun appui.</translation>
+    </message>
+    <message>
+        <source>Not Sent</source>
+        <translation>Non envoyé</translation>
+    </message>
+    <message>
+        <source>Start a continuous 3DS timer in PokeTimerPlus first.</source>
+        <translation>Lancez d&apos;abord un timer 3DS continu dans PokeTimerPlus.</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus refused the targets.</source>
+        <translation>PokeTimerPlus a refusé les cibles.</translation>
+    </message>
+    <message>
+        <source>No Tap Lag</source>
+        <translation>Aucun retard</translation>
+    </message>
+    <message>
+        <source>No tap lag explains every aim: start again from this one.</source>
+        <translation>Aucun retard n&apos;explique toutes les visées : on repart de celle-ci.</translation>
+    </message>
+    <message>
+        <source>%1 to %2 frames (%3 aims)</source>
+        <translation>%1 à %2 frames (%3 visées)</translation>
+    </message>
 </context>
 <context>
     <name>SaveSeed6</name>
