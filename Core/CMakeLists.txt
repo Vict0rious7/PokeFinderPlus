@@ -277,6 +277,7 @@ add_library(PokeFinderCore STATIC
     Gen6/Searchers/SeedSearcher6.cpp
     Gen6/Searchers/SeedSearcher6.hpp
     Gen6/StaticTemplate6.hpp
+    Gen6/StretchTaps.hpp # PokeFinderPlus
     Gen6/Wild6.hpp
     Gen6/WildArea6.hpp
     Gen6/WildEncounters6.cpp

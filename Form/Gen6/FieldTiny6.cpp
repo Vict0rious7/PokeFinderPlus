@@ -24,18 +24,24 @@
 #include <Core/Enum/Game.hpp>
 #include <Core/Gen6/Encounters6.hpp>
 #include <Core/Gen6/Profile6.hpp>
+#include <Core/Gen6/StretchTaps.hpp>
 #include <Core/Gen6/WildArea6.hpp>
+#include <Core/Gen6/XYTid.hpp>
 #include <Core/Util/Translator.hpp>
 #include <Form/Gen6/Profile/ProfileDisplay6.hpp>
 #include <Model/Gen6/FieldModel6.hpp>
 #include <QCursor>
 #include <QGuiApplication>
+#include <QLocalSocket>
 #include <QMessageBox>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QThread>
 #include <QTimeZone>
 #include <QTimer>
+#include <algorithm>
+#include <cmath>
+#include <iterator>
 
 static const QString settingPrefix = QStringLiteral("fieldTiny6");
 
@@ -114,6 +120,9 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     connect(ui->profileDisplay, &ProfileDisplay6::profileChanged, this, &FieldTiny6::profileChanged);
     connect(ui->profileDisplay, &ProfileDisplay6::profilesChanged, this, &FieldTiny6::profilesChanged);
     connect(ui->pushButtonGenerate, &QPushButton::clicked, this, &FieldTiny6::generate);
+    connect(ui->pushButtonTaps, &QPushButton::clicked, this, &FieldTiny6::getTaps);
+    connect(ui->pushButtonAimSend, &QPushButton::clicked, this, &FieldTiny6::sendPlan);
+    connect(ui->pushButtonAimCalibrate, &QPushButton::clicked, this, &FieldTiny6::calibrate);
     connect(ui->tableView, &QTableView::doubleClicked, this, &FieldTiny6::useRead);
     connect(ui->pushButtonSearch, &QPushButton::clicked, this, &FieldTiny6::startSearch);
     connect(ui->comboBoxSpot, &QComboBox::currentIndexChanged, this, &FieldTiny6::spotChanged);
@@ -373,6 +382,13 @@ void FieldTiny6::profileChanged(const Profile6 &profile)
         }
         break;
     }
+    ui->comboBoxAimCaught->clear();
+    ui->comboBoxAimCaught->addItem(tr("No Battle"), -1);
+    ui->comboBoxAimCaught->addItem(tr("Horde"), -2);
+    for (int i = 0; i < ui->comboBoxAimPokemon->count(); i++)
+    {
+        ui->comboBoxAimCaught->addItem(ui->comboBoxAimPokemon->itemText(i), ui->comboBoxAimPokemon->itemData(i));
+    }
     int index = ui->comboBoxAimPokemon->findText(previous);
     ui->comboBoxAimPokemon->setCurrentIndex(std::max(index, 0));
 }
@@ -419,6 +435,7 @@ void FieldTiny6::generate()
     input.arm = ui->comboBoxAimAfter->currentData().toInt();
     input.timer = ui->comboBoxAimSpot->currentData().toBool();
     input.afterMoves = !input.timer && input.arm == 0;
+    input.visibleLag = ui->doubleSpinBoxAimTapLag->value();
     input.image = ui->spinBoxAimImage->value();
     input.delay = ui->doubleSpinBoxAimDelay->value();
     input.now = ui->spinBoxAimNow->value();
@@ -459,4 +476,149 @@ void FieldTiny6::generate()
     }
     aimModel->setPlan(*plan, ui->comboBoxAimPokemon->currentText());
     ui->tableViewAim->resizeColumnsToContents();
+    lastInput = input;
+    lastPlan = *plan;
+}
+
+QByteArray FieldTiny6::askTimer(const QByteArray &line)
+{
+    QLocalSocket socket;
+    socket.connectToServer(XYTid::SOCKET_NAME);
+    QByteArray reply;
+    if (socket.waitForConnected(1000))
+    {
+        socket.write(line + "\n");
+        if (socket.waitForBytesWritten(1000) && socket.waitForReadyRead(3000))
+        {
+            reply = socket.readLine().trimmed();
+        }
+        socket.disconnectFromServer();
+    }
+    return reply;
+}
+
+void FieldTiny6::getTaps()
+{
+    QByteArray reply = askTimer("taps");
+    auto taps = StretchTaps::parseTaps(reply.toStdString());
+    if (!taps)
+    {
+        QMessageBox msg(QMessageBox::Warning, tr("No Taps"),
+                        reply.isEmpty() ? tr("PokeTimerPlus isn't open.") : tr("PokeTimerPlus has no taps."));
+        msg.exec();
+        return;
+    }
+    // After moves every tap is a stretch; else the first tap is the map image and the stretches count from it
+    std::vector<double> frames = taps->frames;
+    const bool free = spot() == FieldSpot6::Route8FirstFree;
+    // The plan starts a few seconds from now on PokeTimerPlus's clock (time to plan and send)
+    ui->spinBoxAimNow->setValue(static_cast<int>(std::lround(taps->now)) + 300);
+    if (!free && !frames.empty())
+    {
+        const double image = frames.front();
+        ui->spinBoxAimImage->setValue(static_cast<int>(std::lround(image)));
+        frames.erase(frames.begin());
+        for (double &f : frames)
+        {
+            f -= image;
+        }
+    }
+    QStringList list;
+    for (double f : frames)
+    {
+        list.append(QString::number(f, 'f', 1));
+    }
+    ui->lineEditStretches->setText(list.join(" "));
+    if (!taps->start.empty())
+    {
+        QTime time = QTime::fromString(QString::fromStdString(taps->start), "HH:mm:ss.zzz");
+        if (time.isValid())
+        {
+            ui->dateTimeEditStart->setTime(time);
+        }
+    }
+    // Hand taps scatter more than a film's onsets, and the map image tap has its own lag
+    ui->doubleSpinBoxTolerance->setValue(std::max(ui->doubleSpinBoxTolerance->value(), 5.0));
+    if (!free)
+    {
+        ui->doubleSpinBoxDelayMin->setValue(-10);
+        ui->doubleSpinBoxDelayMax->setValue(40);
+    }
+}
+
+void FieldTiny6::sendPlan()
+{
+    if (!lastPlan)
+    {
+        return;
+    }
+    std::vector<double> frames;
+    for (const auto &step : lastPlan->steps)
+    {
+        frames.push_back(step.frame);
+        if (step.action == FieldAimStep6::Action::Bumps)
+        {
+            frames.push_back(step.until);
+        }
+    }
+    QByteArray reply = askTimer(QByteArray::fromStdString(StretchTaps::targetsLine(frames)));
+    if (reply == "OK")
+    {
+        return;
+    }
+    QMessageBox msg(QMessageBox::Warning, tr("Not Sent"),
+                    reply == "BUSY"       ? tr("Start a continuous 3DS timer in PokeTimerPlus first.")
+                        : reply.isEmpty() ? tr("PokeTimerPlus isn't open.")
+                                          : tr("PokeTimerPlus refused the targets."));
+    msg.exec();
+}
+
+void FieldTiny6::calibrate()
+{
+    if (!lastInput || !lastPlan || lastInput->timer)
+    {
+        return;
+    }
+    FieldOutcome6 got;
+    const QVariant data = ui->comboBoxAimCaught->currentData();
+    if (data.typeId() == QMetaType::Int && data.toInt() == -1)
+    {
+        got.kind = FieldOutcome6::Kind::NoBattle;
+    }
+    else if (data.typeId() == QMetaType::Int && data.toInt() == -2)
+    {
+        got.kind = FieldOutcome6::Kind::Horde;
+    }
+    else
+    {
+        got.kind = FieldOutcome6::Kind::Single;
+        for (const QVariant &slot : data.toList())
+        {
+            got.slotList.push_back(static_cast<u8>(slot.toInt()));
+        }
+    }
+    auto lags = FieldAim6::consistentLags(*lastInput, *lastPlan, got, 0, 60);
+    std::set<int> fits(lags.begin(), lags.end());
+    if (aimsCalibrated > 0)
+    {
+        std::set<int> both;
+        std::set_intersection(lagsKept.begin(), lagsKept.end(), fits.begin(), fits.end(), std::inserter(both, both.begin()));
+        fits = both;
+    }
+    if (fits.empty())
+    {
+        lagsKept.clear();
+        aimsCalibrated = 0;
+        QMessageBox msg(QMessageBox::Warning, tr("No Tap Lag"), tr("No tap lag explains every aim: start again from this one."));
+        msg.exec();
+        return;
+    }
+    lagsKept = fits;
+    aimsCalibrated++;
+    lastPlan.reset(); // one calibration per aim
+    const int low = *lagsKept.begin();
+    const int high = *lagsKept.rbegin();
+    ui->doubleSpinBoxAimTapLag->setValue((low + high) / 2.0);
+    QMessageBox msg(QMessageBox::Information, tr("Tap Lag"), tr("%1 to %2 frames (%3 aims)").arg(low).arg(high).arg(aimsCalibrated));
+    msg.exec();
 }

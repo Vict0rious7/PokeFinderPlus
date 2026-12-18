@@ -229,10 +229,17 @@
           <item row="11" column="1">
            <widget class="QComboBox" name="comboBoxAimPokemon"></widget>
           </item>
-          <item row="12" column="0" colspan="2">
+          <item row="12" column="0">
            <widget class="QPushButton" name="pushButtonGenerate">
             <property name="text">
              <string>Generate</string>
+            </property>
+           </widget>
+          </item>
+          <item row="12" column="1">
+           <widget class="QPushButton" name="pushButtonAimSend">
+            <property name="text">
+             <string>Send</string>
             </property>
            </widget>
           </item>
@@ -265,7 +272,44 @@
             </property>
            </widget>
           </item>
-          <item row="1" column="0" colspan="2">
+          <item row="1" column="0">
+           <widget class="QLabel" name="labelAimTapLag">
+            <property name="text">
+             <string>Tap Lag</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QDoubleSpinBox" name="doubleSpinBoxAimTapLag">
+            <property name="decimals">
+             <number>1</number>
+            </property>
+            <property name="maximum">
+             <double>60.000000000000000</double>
+            </property>
+            <property name="value">
+             <double>18.000000000000000</double>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="labelAimCaught">
+            <property name="text">
+             <string>Caught</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QComboBox" name="comboBoxAimCaught"></widget>
+          </item>
+          <item row="3" column="0" colspan="2">
+           <widget class="QPushButton" name="pushButtonAimCalibrate">
+            <property name="text">
+             <string>Calibrate</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0" colspan="2">
            <spacer name="verticalSpacerAim">
             <property name="orientation">
              <enum>Qt::Vertical</enum>
@@ -430,7 +474,18 @@
            </widget>
           </item>
           <item row="8" column="1">
-           <widget class="QLineEdit" name="lineEditStretches"></widget>
+           <layout class="QHBoxLayout" name="horizontalLayoutStretches">
+            <item>
+             <widget class="QLineEdit" name="lineEditStretches"></widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="pushButtonTaps">
+              <property name="text">
+               <string>Get Taps</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
           <item row="9" column="0">
            <widget class="QPushButton" name="pushButtonSearch">

@@ -45,6 +45,7 @@ namespace
     constexpr int MARGIN = 5; ///< Frames kept between a player's draw and the person's (the re-arm frame is 2 off at times)
     constexpr int MAX_BUMPS = 10;
     constexpr int BUMP_GAP = 24; ///< Frames between two bumps the plan counts on
+    constexpr double MIN_RATE = 0.5; ///< First grass: least share of the variants and errors that give a wanted Pokemon
     constexpr int WINDOW = 1400; ///< Ramp, bumps and aim within this many frames (the plan holds for the earliest and latest releases)
 }
 
@@ -382,6 +383,7 @@ namespace
             }
         }
         u32 tried = 0;
+        std::optional<FieldAimPlan6> best;
         for (s64 advance = firstAdvance; advance <= lastAdvance; advance++)
         {
             size_t pointer = static_cast<size_t>(advance - firstAdvance);
@@ -392,13 +394,18 @@ namespace
             }
             tried++;
             auto plan = tryAim(static_cast<u32>(advance), static_cast<double>(advance - input.offset));
-            if (plan)
+            if (plan && (!best || plan->rate > best->rate))
             {
-                plan->shinyFrames = tried;
-                return plan;
+                best = plan;
+                best->shinyFrames = tried;
+            }
+            // As the ledge's planner: good enough now, or the best of a few shiny frames
+            if (best && (best->rate >= 0.9 || (tried >= 3 && best->rate >= 0.75) || tried >= 8))
+            {
+                break;
             }
         }
-        return std::nullopt;
+        return best;
     }
 
     /// First grass from Ambrette, bottom-left tile (Route 8 has no 16-frame timer there; a wall on the left)
@@ -418,9 +425,9 @@ namespace
             }
             return true;
         };
-        // Presses may land up to LAG frames late on the field: a constant lag in the read (taps), plus the press itself
-        const int LAG = std::max(0, input.lag);
-        const std::vector<int> errors { -4, 0, LAG / 3, 2 * LAG / 3, LAG };
+        // Presses may land up to LAG frames early or late on the field: the tap lag's error (the read is on taps), plus the press
+        const int LAG = std::max(4, input.lag);
+        const std::vector<int> errors { -LAG, -LAG / 2, 0, LAG / 2, LAG };
 
         std::vector<FieldSim6> states;
         for (const auto &v : input.variants)
@@ -449,7 +456,7 @@ namespace
                     {
                         FieldSim6 base = from;
                         base.run(t - 12);
-                        if (base.stretchDue(t - 130, t + 30 + LAG) || !quiet(base, t - 4, t + 46 + LAG))
+                        if (base.stretchDue(t - 130 - LAG, t + 30 + LAG) || !quiet(base, t - LAG, t + 46 + LAG))
                         {
                             ok = false;
                             break;
@@ -512,6 +519,7 @@ namespace
 
         // Shiny frames in order: the ramp, k bumps in one quiet gap, then Up held on the beep
         auto tryAim = [&](u32 advance, double press) -> std::optional<FieldAimPlan6> {
+            std::optional<FieldAimPlan6> best;
             const int q = static_cast<int>(std::lround(press - image));
             const int start = std::max(now + 60, q - WINDOW);
             if (q - start < (input.afterMoves ? 160 : 400))
@@ -527,7 +535,7 @@ namespace
                 const int t = input.afterMoves ? std::max(now + 60, q - 560) : placeRamp(states, t0, q - 330, steps);
                 if (t < 0)
                 {
-                    return std::nullopt; // later starts only leave less room
+                    return best; // later starts only leave less room
                 }
                 for (auto &field : states)
                 {
@@ -544,7 +552,7 @@ namespace
                 bounds.push_back(q - 60);
                 for (int gi = static_cast<int>(bounds.size()) - 2; gi >= 0; gi--)
                 {
-                    const int lo = bounds[gi] + MARGIN + 2;
+                    const int lo = bounds[gi] + MARGIN + 2 + LAG;
                     const int hi = bounds[gi + 1] - MARGIN - 14 - LAG;
                     const int cap = hi < lo ? -1 : (hi - lo) / BUMP_GAP + 1;
                     for (int k = 0; k <= std::min(MAX_BUMPS, cap); k++)
@@ -553,11 +561,15 @@ namespace
                         {
                             continue;
                         }
-                        std::optional<FieldSim6::Encounter> result;
-                        bool good = true;
+                        // Share of the read's variants, bump placements, bump lengths and press errors that give a wanted Pokemon
+                        int total = 0;
+                        int hit = 0;
+                        int bySlot[12] = { };
+                        const int combos = static_cast<int>(states.size()) * (k ? 2 : 1) * 2 * static_cast<int>(errors.size());
+                        const int allowedMisses = static_cast<int>(combos * (1 - (best ? std::max(best->rate, MIN_RATE) : MIN_RATE)));
                         for (const auto &from : states)
                         {
-                            for (int place = 0; place < (k ? 2 : 1) && good; place++)
+                            for (int place = 0; place < (k ? 2 : 1) && total - hit <= allowedMisses; place++)
                             {
                                 for (int h : { 3, 12 })
                                 {
@@ -567,36 +579,33 @@ namespace
                                         field.bump(place == 0 ? lo + j * BUMP_GAP : hi - (k - 1 - j) * BUMP_GAP, h);
                                     }
                                     field.run(q - 12);
-                                    if (field.encounter() || !quiet(field, q + 3, q + 12 + LAG) || field.stretchDue(q - 130, q + 12 + LAG))
-                                    {
-                                        good = false;
-                                        break;
-                                    }
+                                    const bool clean = !field.encounter() && quiet(field, q + 3 - LAG, q + 12 + LAG)
+                                        && !field.stretchDue(q - 130 - LAG, q + 12 + LAG);
                                     for (int e : errors)
                                     {
+                                        total++;
+                                        if (!clean)
+                                        {
+                                            continue;
+                                        }
                                         FieldSim6 aim = field;
                                         aim.held(q + e, 30);
                                         aim.run(q + e + 12);
-                                        const auto &enc = aim.encounter();
-                                        if (!wanted(enc) || (result && result->slot != enc->slot))
+                                        if (wanted(aim.encounter()))
                                         {
-                                            good = false;
-                                            break;
+                                            hit++;
+                                            bySlot[aim.encounter()->slot]++;
                                         }
-                                        result = enc;
-                                    }
-                                    if (!good)
-                                    {
-                                        break;
                                     }
                                 }
                             }
-                            if (!good)
+                            if (total - hit > allowedMisses)
                             {
                                 break;
                             }
                         }
-                        if (good && result)
+                        const double rate = static_cast<double>(hit) / combos;
+                        if (total - hit <= allowedMisses && rate >= MIN_RATE && (!best || rate > best->rate))
                         {
                             FieldAimPlan6 plan;
                             plan.steps = steps;
@@ -609,14 +618,18 @@ namespace
                             }
                             plan.steps.push_back({ FieldAimStep6::Action::AimUp, q + image });
                             plan.advance = advance;
-                            plan.slot = result->slot;
-                            plan.rate = 1;
-                            return plan;
+                            plan.slot = static_cast<u8>(std::max_element(bySlot, bySlot + 12) - bySlot);
+                            plan.rate = rate;
+                            best = plan;
+                            if (rate >= 0.95)
+                            {
+                                return best;
+                            }
                         }
                     }
                 }
             }
-            return std::nullopt;
+            return best;
         };
         return scanShiny(input, image + now + (input.afterMoves ? 160 : 460), tryAim);
     }
@@ -879,4 +892,87 @@ std::optional<FieldAimPlan6> FieldAim6::plan(const FieldAimInput6 &input)
         best->shinyFrames = tried;
     }
     return best;
+}
+
+std::vector<int> FieldAim6::consistentLags(const FieldAimInput6 &input, const FieldAimPlan6 &plan, const FieldOutcome6 &got, int lo, int hi)
+{
+    std::vector<int> lags;
+    if (input.timer || input.variants.empty())
+    {
+        return lags;
+    }
+    std::shared_ptr<const std::vector<u32>> outputs = input.outputs;
+    if (!outputs)
+    {
+        auto made = std::make_shared<std::vector<u32>>(input.draws + 30000);
+        TinyMT tiny(input.tinySeed);
+        for (u32 &value : *made)
+        {
+            value = tiny.next();
+        }
+        outputs = made;
+    }
+    const double image = input.image + input.delay - input.visibleLag; // timer frame of model frame 0 with the lag set
+    auto matches = [&got](const std::optional<FieldSim6::Encounter> &enc) {
+        switch (got.kind)
+        {
+        case FieldOutcome6::Kind::NoBattle:
+            return !enc.has_value();
+        case FieldOutcome6::Kind::Horde:
+            return enc.has_value() && enc->horde;
+        case FieldOutcome6::Kind::Single:
+            return enc.has_value() && !enc->horde && std::find(got.slotList.begin(), got.slotList.end(), enc->slot) != got.slotList.end();
+        }
+        return false;
+    };
+    for (int lag = lo; lag <= hi; lag++)
+    {
+        // A true lag larger than the one set: every press lands later on the field by the difference
+        const int shift = static_cast<int>(std::lround(lag - input.visibleLag));
+        bool fits = false;
+        for (const auto &v : input.variants)
+        {
+            FieldSim6 field = input.afterMoves ? FieldSim6::afterMoves(outputs, input.draws, v.npc)
+                                               : FieldSim6(outputs, input.draws, -1, v.npc, input.arm);
+            int last = 0;
+            for (const auto &step : plan.steps)
+            {
+                const int f = static_cast<int>(std::lround(step.frame - image)) + shift;
+                switch (step.action)
+                {
+                case FieldAimStep6::Action::Right:
+                    field.held(f, 14);
+                    break;
+                case FieldAimStep6::Action::Left:
+                    field.held(f, 30, 1);
+                    break;
+                case FieldAimStep6::Action::Bumps:
+                {
+                    const int until = static_cast<int>(std::lround(step.until - image)) + shift;
+                    const int mid = (f + until) / 2 - 12 * (step.count - 1);
+                    for (int j = 0; j < step.count; j++)
+                    {
+                        field.bump(std::max(f, mid) + 24 * j, 6);
+                    }
+                    break;
+                }
+                default:
+                    field.held(f, 30);
+                    break;
+                }
+                last = f;
+            }
+            field.run(last + 40);
+            if (matches(field.encounter()))
+            {
+                fits = true;
+                break;
+            }
+        }
+        if (fits)
+        {
+            lags.push_back(lag);
+        }
+    }
+    return lags;
 }

@@ -36,6 +36,8 @@ private slots:
     void firstGrassSimulator();
     void firstGrassPlan();
     void firstGrassAfterMoves();
+    void stretchTapsLines();
+    void tapLagCalibration();
 };
 
 #endif // FIELDAIM6TEST_HPP

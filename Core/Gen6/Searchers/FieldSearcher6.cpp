@@ -316,10 +316,20 @@ void FieldSearcher6::searchSeed(u32 seed, std::vector<FieldResult6> &out) const
     {
         outputs.resize(needed);
     }
-    TinyMT tiny(seed);
-    for (size_t i = 0; i < needed; i++)
+    if (input.outputs)
     {
-        outputs[i] = tiny.next();
+        for (size_t i = 0; i < needed; i++)
+        {
+            outputs[i] = i < input.outputs->size() ? (*input.outputs)[i] : 0;
+        }
+    }
+    else
+    {
+        TinyMT tiny(seed);
+        for (size_t i = 0; i < needed; i++)
+        {
+            outputs[i] = tiny.next();
+        }
     }
     if (input.spot == FieldSpot6::Route8FirstFree)
     {

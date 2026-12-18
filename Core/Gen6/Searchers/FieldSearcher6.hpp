@@ -25,6 +25,7 @@
 #define FIELDSEARCHER6_HPP
 
 #include <Core/Parents/Searchers/SearcherBase.hpp>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -77,6 +78,7 @@ struct FieldResult6
 struct FieldInput6
 {
     FieldSpot6 spot = FieldSpot6::AmbretteLab;
+    std::shared_ptr<const std::vector<u32>> outputs; ///< Tools and tests: TinyMT outputs (outputs[0] = draw 1) used instead of the seeds'
     u64 seedMin = 0; ///< First TinyMT seed (u64 so a window can cross 2^32; read mod 2^32)
     u64 seedMax = 0; ///< Last TinyMT seed, inclusive
     u32 drawsMin = 2;

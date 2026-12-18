@@ -191,10 +191,10 @@ struct FieldAimInput6
     int arm = 5; ///< Frame of the idle arm after the first map image: 5 after a battle, 9 after a summary read
     bool timer = true; ///< The spot has the 16-frame timer (Route 8's ledge); false at the first grass from Ambrette
     bool afterMoves = false; ///< First grass: the read came after free moves (the ramp done); model frame 0 = the first stretch's draw
-    int lag = 8; ///< First grass: how late a press may land on the field, in frames (film read: ~8; stretch taps: their lag's spread)
+    int lag = 12; ///< First grass: how far (frames) a press may land from the plan on the field, either way (the tap lag's error)
     double image = 0; ///< Timer frame of the first map image (the tap the stretches count from)
     double delay = 5; ///< The read's delay: stretch seen minus its draw (frames)
-    double visibleLag = 5; ///< Frames from a stretch's draw to its first visible change (emulator, 7 of 7)
+    double visibleLag = 5; ///< Frames from a stretch's draw to the moment it's noted: its first visible change (film, 3-5), or the tap
     double now = 0; ///< Timer frame now
     u32 mtSeed = 0;
     s64 offset = 0; ///< Wild advance of a turn pressed on timer frame f: f + offset
@@ -231,6 +231,20 @@ struct FieldAimPlan6
     u32 shinyFrames = 0; ///< Shiny frames looked at
 };
 
+/**
+ * @brief What an aimed press gave, for the tap-lag calibration
+ */
+struct FieldOutcome6
+{
+    enum class Kind : u8
+    {
+        NoBattle,
+        Horde,
+        Single
+    } kind;
+    std::vector<u8> slotList; ///< Single: the slots the caught species can come from
+};
+
 namespace FieldAim6
 {
     /// Route 8 grass slots' weights (12 slots, %)
@@ -244,6 +258,12 @@ namespace FieldAim6
      * the aimed turn. First grass (no timer, wall on the left): Right, Left, Right, Left, bumps in one quiet gap, then Up held
      */
     std::optional<FieldAimPlan6> plan(const FieldAimInput6 &input);
+
+    /**
+     * @brief First grass: the tap lags (visibleLag, frames, from \p lo to \p hi) under which \p plan, pressed as planned, gives \p got
+     * for at least one of the read's variants. A wrong tap lag moves every press against the field by the error.
+     */
+    std::vector<int> consistentLags(const FieldAimInput6 &input, const FieldAimPlan6 &plan, const FieldOutcome6 &got, int lo, int hi);
 
     /**
      * @brief Whether the wild Pokemon of \p advance (Wild6, delay 0) is shiny
