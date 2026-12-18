@@ -538,7 +538,7 @@ void FieldTiny6::getTaps()
         }
     }
     // Hand taps scatter more than a film's onsets, and the map image tap has its own lag
-    ui->doubleSpinBoxTolerance->setValue(std::max(ui->doubleSpinBoxTolerance->value(), 5.0));
+    ui->doubleSpinBoxTolerance->setValue(std::max(ui->doubleSpinBoxTolerance->value(), 7.0));
     if (!free)
     {
         ui->doubleSpinBoxDelayMin->setValue(-10);
