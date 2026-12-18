@@ -7343,6 +7343,271 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
 </context>
 <context>
+    <name>FieldAimModel6</name>
+    <message>
+        <source>Action</source>
+        <translation>Action</translation>
+    </message>
+    <message>
+        <source>Frame</source>
+        <translation>Frame</translation>
+    </message>
+    <message>
+        <source>Advances</source>
+        <translation>Avances</translation>
+    </message>
+    <message>
+        <source>Pokémon</source>
+        <translation>Pokémon</translation>
+    </message>
+    <message>
+        <source>Rate</source>
+        <translation>Taux</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Pas</translation>
+    </message>
+    <message>
+        <source>Turn</source>
+        <translation>Tourner</translation>
+    </message>
+    <message>
+        <source>Aim</source>
+        <translation>Viser</translation>
+    </message>
+</context>
+<context>
+    <name>FieldTableModel6</name>
+    <message>
+        <source>Seed</source>
+        <translation>Seed</translation>
+    </message>
+    <message>
+        <source>Clock</source>
+        <translation>Horloge</translation>
+    </message>
+    <message>
+        <source>Draws</source>
+        <translation>Tirages</translation>
+    </message>
+    <message>
+        <source>Look</source>
+        <translation>Regard</translation>
+    </message>
+    <message>
+        <source>Timer</source>
+        <translation>Timer</translation>
+    </message>
+    <message>
+        <source>Walkers</source>
+        <translation>Marcheurs</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Délai</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Suivant</translation>
+    </message>
+</context>
+<context>
+    <name>FieldTiny6</name>
+    <message>
+        <source>Gen 6 Field TinyMT</source>
+        <translation>TinyMT terrain Gen 6</translation>
+    </message>
+    <message>
+        <source>Searcher</source>
+        <translation>Recherche</translation>
+    </message>
+    <message>
+        <source>RNG Info</source>
+        <translation>RNG Info</translation>
+    </message>
+    <message>
+        <source>Spot</source>
+        <translation>Lieu</translation>
+    </message>
+    <message>
+        <source>Seed From</source>
+        <translation>Seed depuis</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>Clock Min (ms)</source>
+        <translation>Horloge min (ms)</translation>
+    </message>
+    <message>
+        <source>Clock Max (ms)</source>
+        <translation>Horloge max (ms)</translation>
+    </message>
+    <message>
+        <source>Seed</source>
+        <translation>Seed</translation>
+    </message>
+    <message>
+        <source>Draws Min</source>
+        <translation>Tirages min</translation>
+    </message>
+    <message>
+        <source>Draws Max</source>
+        <translation>Tirages max</translation>
+    </message>
+    <message>
+        <source>Stretches</source>
+        <translation>Étirements</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Recherche</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolérance</translation>
+    </message>
+    <message>
+        <source>Delay Min</source>
+        <translation>Délai min</translation>
+    </message>
+    <message>
+        <source>Delay Max</source>
+        <translation>Délai max</translation>
+    </message>
+    <message>
+        <source>Walkers</source>
+        <translation>Marcheurs</translation>
+    </message>
+    <message>
+        <source>Ambrette Lab</source>
+        <translation>Labo de Roche-sur-Gliffe</translation>
+    </message>
+    <message>
+        <source>Route 8</source>
+        <translation>Route 8</translation>
+    </message>
+    <message>
+        <source>Route 8 (Continue)</source>
+        <translation>Route 8 (Continuer)</translation>
+    </message>
+    <message>
+        <source>3DS Clock</source>
+        <translation>Horloge 3DS</translation>
+    </message>
+    <message>
+        <source>Enter at least two stretches, in increasing order</source>
+        <translation>Entrez au moins deux étirements, dans l&apos;ordre croissant</translation>
+    </message>
+    <message>
+        <source>Clock Min is above Clock Max</source>
+        <translation>Horloge min est au-dessus d&apos;Horloge max</translation>
+    </message>
+    <message>
+        <source>Enter the seed</source>
+        <translation>Entrez la seed</translation>
+    </message>
+    <message>
+        <source>Check the windows: minimum &lt;= maximum.</source>
+        <translation>Vérifiez les fenêtres : minimum &lt;= maximum.</translation>
+    </message>
+    <message>
+        <source>Walkers: A tile direction moved wait B tile direction moved wait</source>
+        <translation>Marcheurs : A case direction pas attente B case direction pas attente</translation>
+    </message>
+    <message>
+        <source>Missing information</source>
+        <translation>Informations manquantes</translation>
+    </message>
+    <message>
+        <source>Invalid settings</source>
+        <translation>Paramètres invalides</translation>
+    </message>
+    <message>
+        <source>Generator</source>
+        <translation>Générateur</translation>
+    </message>
+    <message>
+        <source>TinyMT Seed</source>
+        <translation>Seed TinyMT</translation>
+    </message>
+    <message>
+        <source>Draws</source>
+        <translation>Tirages</translation>
+    </message>
+    <message>
+        <source>Timer</source>
+        <translation>Timer</translation>
+    </message>
+    <message>
+        <source>NPC</source>
+        <translation>PNJ</translation>
+    </message>
+    <message>
+        <source>Map Image</source>
+        <translation>Image de la carte</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Délai</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Maintenant</translation>
+    </message>
+    <message>
+        <source>MT Seed</source>
+        <translation>Seed MT</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Décalage</translation>
+    </message>
+    <message>
+        <source>Pokémon</source>
+        <translation>Pokémon</translation>
+    </message>
+    <message>
+        <source>Generate</source>
+        <translation>Générer</translation>
+    </message>
+    <message>
+        <source>Max Frames</source>
+        <translation>Frames max</translation>
+    </message>
+    <message>
+        <source>X/Y only</source>
+        <translation>X/Y seulement</translation>
+    </message>
+    <message>
+        <source>Select an X or Y profile.</source>
+        <translation>Choisissez un profil X ou Y.</translation>
+    </message>
+    <message>
+        <source>No plan</source>
+        <translation>Aucun plan</translation>
+    </message>
+    <message>
+        <source>No shiny frame fits within Max Frames</source>
+        <translation>Aucune frame shiny ne convient avant Frames max</translation>
+    </message>
+    <message>
+        <source>Please insert missing information</source>
+        <translation>Veuillez compléter les informations manquantes</translation>
+    </message>
+</context>
+<context>
     <name>SaveSeed6</name>
     <message>
         <source>Gen 6 Seed Finder (Save)</source>
