@@ -48,10 +48,11 @@ namespace
         return static_cast<u64>(start.msecsTo(QDateTime(dateTime.date(), dateTime.time(), QTimeZone::UTC)));
     }
 
-    /// Usual draw window per spot: the lab after Continue (8 to 28 seen), Route 8 after a battle or a read (stretch.c's 30-1030)
+    /// Usual draw window per spot: the lab after Continue (8 to 28 seen), Route 8 after a battle or a read (the 2DS film's reads of one
+    /// boot sat at 967 to 2095; 3 to 4 stretches single one out of 6000)
     std::pair<int, int> drawsWindow(FieldSpot6 spot)
     {
-        return spot == FieldSpot6::AmbretteLab ? std::make_pair(2, 60) : std::make_pair(30, 1030);
+        return spot == FieldSpot6::AmbretteLab ? std::make_pair(2, 60) : std::make_pair(30, 6000);
     }
 }
 
@@ -70,13 +71,16 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     ui->textBoxSeed->setValues(InputType::Seed32Bit);
     ui->textBoxAimTiny->setValues(InputType::Seed32Bit);
     ui->textBoxAimSeed->setValues(InputType::Seed32Bit);
-    ui->comboBoxAimSpot->addItem(tr("Route 8"));
+    ui->comboBoxAimSpot->addItem(tr("Route 8, First Grass"), false); // no 16-frame timer
+    ui->comboBoxAimSpot->addItem(tr("Route 8, Ledge"), true);
     ui->comboBoxAimAfter->addItem(tr("Battle"), FieldModel6::armFrame(FieldSpot6::Route8));
     ui->comboBoxAimAfter->addItem(tr("Read"), FieldModel6::armFrame(FieldSpot6::Route8Read));
 
     ui->comboBoxSpot->addItem(tr("Ambrette Lab"), static_cast<int>(FieldSpot6::AmbretteLab));
-    ui->comboBoxSpot->addItem(tr("Route 8"), static_cast<int>(FieldSpot6::Route8));
-    ui->comboBoxSpot->addItem(tr("Route 8 (After a Read)"), static_cast<int>(FieldSpot6::Route8Read));
+    ui->comboBoxSpot->addItem(tr("Route 8, First Grass"), static_cast<int>(FieldSpot6::Route8First));
+    ui->comboBoxSpot->addItem(tr("Route 8, First Grass (After a Read)"), static_cast<int>(FieldSpot6::Route8FirstRead));
+    ui->comboBoxSpot->addItem(tr("Route 8, Ledge"), static_cast<int>(FieldSpot6::Route8));
+    ui->comboBoxSpot->addItem(tr("Route 8, Ledge (After a Read)"), static_cast<int>(FieldSpot6::Route8Read));
     ui->comboBoxSeedFrom->addItem(tr("3DS Clock"));
     ui->comboBoxSeedFrom->addItem(tr("Seed"));
     ui->dateTimeEditStart->QDateTimeEdit::setDateTime(QDateTime(QDate::currentDate(), QTime(0, 0)));
@@ -86,6 +90,7 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     ui->comboBoxSpot->setCurrentIndex(setting.value("spot", 0).toInt());
     ui->comboBoxSeedFrom->setCurrentIndex(setting.value("seedFrom", 0).toInt());
     ui->comboBoxAimAfter->setCurrentIndex(setting.value("aimAfter", 0).toInt());
+    ui->comboBoxAimSpot->setCurrentIndex(setting.value("aimSpot", 0).toInt());
     for (QSpinBox *box : findChildren<QSpinBox *>())
     {
         box->setValue(setting.value(box->objectName(), box->value()).toInt());
@@ -129,6 +134,7 @@ FieldTiny6::~FieldTiny6()
     setting.setValue("spot", ui->comboBoxSpot->currentIndex());
     setting.setValue("seedFrom", ui->comboBoxSeedFrom->currentIndex());
     setting.setValue("aimAfter", ui->comboBoxAimAfter->currentIndex());
+    setting.setValue("aimSpot", ui->comboBoxAimSpot->currentIndex());
     for (QSpinBox *box : findChildren<QSpinBox *>())
     {
         setting.setValue(box->objectName(), box->value());
@@ -371,11 +377,12 @@ void FieldTiny6::profileChanged(const Profile6 &profile)
 
 void FieldTiny6::useRead(const QModelIndex &index)
 {
-    if (!index.isValid() || (spot() != FieldSpot6::Route8 && spot() != FieldSpot6::Route8Read))
+    if (!index.isValid() || spot() == FieldSpot6::AmbretteLab)
     {
         return;
     }
-    ui->comboBoxAimAfter->setCurrentIndex(spot() == FieldSpot6::Route8Read ? 1 : 0);
+    ui->comboBoxAimAfter->setCurrentIndex(FieldModel6::afterRead(spot()) ? 1 : 0);
+    ui->comboBoxAimSpot->setCurrentIndex(FieldModel6::hasTimer(spot()) ? 1 : 0);
     const FieldResult6 &read = model->getItem(index.row());
     ui->textBoxAimTiny->setText(QString::number(read.seed, 16).toUpper());
     ui->spinBoxAimDraws->setValue(static_cast<int>(read.draws));
@@ -404,6 +411,7 @@ void FieldTiny6::generate()
     input.tinySeed = ui->textBoxAimTiny->getUInt();
     input.draws = static_cast<u32>(ui->spinBoxAimDraws->value());
     input.arm = ui->comboBoxAimAfter->currentData().toInt();
+    input.timer = ui->comboBoxAimSpot->currentData().toBool();
     input.image = ui->spinBoxAimImage->value();
     input.delay = ui->doubleSpinBoxAimDelay->value();
     input.now = ui->spinBoxAimNow->value();
@@ -422,7 +430,7 @@ void FieldTiny6::generate()
     for (int row = 0; row < model->rowCount(); row++)
     {
         const FieldResult6 &read = model->getItem(row);
-        if (read.seed == input.tinySeed && read.draws == input.draws && read.timer != 0)
+        if (read.seed == input.tinySeed && read.draws == input.draws && (read.timer != 0) == input.timer)
         {
             input.variants.push_back({ read.timer, read.look });
         }

@@ -40,10 +40,24 @@ namespace
     constexpr int MOVE_GAP = 56; ///< Frames between two moves of the ramp
     constexpr int TRIALS = 40; ///< Simulated hand errors per candidate plan
     constexpr double HAND_SPREAD = 1.6; ///< Spread of one press (frames, Gaussian), plus a common shift of +-3
+    constexpr int HELD_STEP = 14; ///< A held direction: one more check every 14 frames while it walks
+
+    constexpr int MARGIN = 5; ///< Frames kept between a player's draw and the person's (the re-arm frame is 2 off at times)
+    constexpr int MAX_BUMPS = 10;
+    constexpr int BUMP_GAP = 24; ///< Frames between two bumps the plan counts on
+    constexpr int WINDOW = 1400; ///< Ramp, bumps and aim within this many frames (the plan holds for the earliest and latest releases)
 }
 
 FieldSim6::FieldSim6(std::shared_ptr<const std::vector<u32>> outputs, u32 draws, int timer, int npc, int arm, u8 hordeRate) :
-    outputs(std::move(outputs)), n(draws), f(arm - 1), tick(timer), npc(npc), parity(timer & 1), hordeRate(hordeRate)
+    outputs(std::move(outputs)),
+    n(draws),
+    f(arm - 1),
+    tick(timer),
+    npc(npc),
+    parity(timer >= 0 ? timer & 1 : arm & 1),
+    hordeRate(hordeRate),
+    timerOn(timer >= 0),
+    hasTimer(timer >= 0)
 {
     schedule(arm, Action::Arm);
 }
@@ -55,9 +69,9 @@ int FieldSim6::range(u32 k)
     return static_cast<int>((static_cast<u64>(value) * k) >> 32);
 }
 
-void FieldSim6::schedule(int frame, Action action)
+void FieldSim6::schedule(int frame, Action action, int order)
 {
-    pending.push_back({ frame, action });
+    pending.push_back({ frame, action, order });
 }
 
 void FieldSim6::turn(int press)
@@ -72,6 +86,72 @@ void FieldSim6::step(int press)
     int arm = onGrid(press + STEP_ARM);
     schedule(arm, Action::Arm);
     schedule(arm + STEP_CHECK, Action::StepCheck);
+}
+
+int FieldSim6::held(int press, int hold, int maxSteps)
+{
+    // Measured at the first grass (emulator, 2026-12-18): check at the next grid frame after press + 7, first whenever held 6+;
+    // a step for each 14 frames held past it (the first needs the press still held at the check); re-arm on release, after a
+    // check of the same frame. The idle stops while the direction is held.
+    const int check = onGrid(press + TURN_CHECK);
+    schedule(press, Action::Stop);
+    schedule(check, Action::Check);
+    int steps = 0;
+    while (steps < maxSteps)
+    {
+        int need = (check - press) + 16 * steps;
+        if (hold < need)
+        {
+            break;
+        }
+        steps++;
+        schedule(check + HELD_STEP * steps, Action::StepCheck);
+    }
+    schedule(onGrid(press + hold + 1), Action::Arm, 1);
+    return steps;
+}
+
+void FieldSim6::bump(int press, int hold)
+{
+    schedule(press, Action::Stop);
+    schedule(press + hold + 2, Action::Arm, 1);
+}
+
+std::vector<int> FieldSim6::personEvents(int until) const
+{
+    FieldSim6 copy = *this;
+    copy.pending.clear();
+    std::vector<int> events;
+    for (;;)
+    {
+        int next = -1;
+        if (copy.npc >= 0)
+        {
+            next = copy.npc;
+        }
+        if (copy.lookPending >= 0 && (next < 0 || copy.lookPending < next))
+        {
+            next = copy.lookPending;
+        }
+        if (next < 0 || next > until)
+        {
+            break;
+        }
+        copy.run(next);
+        events.push_back(next);
+    }
+    return events;
+}
+
+bool FieldSim6::stretchDue(int from, int to) const
+{
+    return idleOn && idle >= from && idle <= to;
+}
+
+bool FieldSim6::sameState(const FieldSim6 &other) const
+{
+    return n == other.n && npc == other.npc && lookPending == other.lookPending && stepped == other.stepped && safe == other.safe
+        && rate == other.rate && enc.has_value() == other.enc.has_value();
 }
 
 void FieldSim6::xmenu(int open, int close)
@@ -130,12 +210,15 @@ void FieldSim6::perform(Action action)
         remaining = idle - f;
         break;
     case Action::Close:
-        timerOn = true;
+        timerOn = hasTimer;
         tick = onGrid(f + CLOSE_TICK);
         break;
     case Action::Resume:
         idle = f + remaining;
         idleOn = true;
+        break;
+    case Action::Stop:
+        idle = -1;
         break;
     }
 }
@@ -171,13 +254,13 @@ FieldSim6 &FieldSim6::run(int frame)
         }
         f = next;
 
-        // Scheduled actions of this frame, in the order they were asked for
-        std::vector<Action> now;
+        // Scheduled actions of this frame, by order, then in the order they were asked for
+        std::vector<Scheduled> now;
         for (auto it = pending.begin(); it != pending.end();)
         {
             if (it->frame == f)
             {
-                now.push_back(it->action);
+                now.push_back(*it);
                 it = pending.erase(it);
             }
             else
@@ -185,9 +268,10 @@ FieldSim6 &FieldSim6::run(int frame)
                 ++it;
             }
         }
-        for (Action action : now)
+        std::stable_sort(now.begin(), now.end(), [](const Scheduled &a, const Scheduled &b) { return a.order < b.order; });
+        for (const auto &item : now)
         {
-            perform(action);
+            perform(item.action);
         }
 
         if (idleOn && idle == f)
@@ -258,6 +342,269 @@ bool FieldAim6::shinyAt(u32 mtSeed, u32 advance, const Wild6Settings &settings)
     return Wild6Model::generate([&mt] { return mt.next(); }, settings).shiny != 0;
 }
 
+namespace
+{
+    /// Shiny advances in order from the first press frame: calls tryAim(advance, press) until it returns a plan
+    template <class Try>
+    std::optional<FieldAimPlan6> scanShiny(const FieldAimInput6 &input, double startPress, Try tryAim)
+    {
+        const double endPress = input.now + input.frames;
+        if (endPress <= startPress)
+        {
+            return std::nullopt;
+        }
+        const s64 firstAdvance = std::max<s64>(0, static_cast<s64>(std::ceil(startPress)) + input.offset);
+        const s64 lastAdvance = static_cast<s64>(endPress) + input.offset;
+        if (lastAdvance < firstAdvance)
+        {
+            return std::nullopt;
+        }
+        std::vector<u32> mt(static_cast<size_t>(lastAdvance - firstAdvance) + 200);
+        {
+            MT rng(input.mtSeed, static_cast<u32>(firstAdvance) + WILD6_SKIP + 1);
+            for (u32 &value : mt)
+            {
+                value = rng.next();
+            }
+        }
+        u32 tried = 0;
+        for (s64 advance = firstAdvance; advance <= lastAdvance; advance++)
+        {
+            size_t pointer = static_cast<size_t>(advance - firstAdvance);
+            auto next = [&]() -> u32 { return pointer < mt.size() ? mt[pointer++] : 0; };
+            if (Wild6Model::generate(next, input.settings).shiny == 0)
+            {
+                continue;
+            }
+            tried++;
+            auto plan = tryAim(static_cast<u32>(advance), static_cast<double>(advance - input.offset));
+            if (plan)
+            {
+                plan->shinyFrames = tried;
+                return plan;
+            }
+        }
+        return std::nullopt;
+    }
+
+    /// First grass from Ambrette, bottom-left tile (Route 8 has no 16-frame timer there; a wall on the left)
+    std::optional<FieldAimPlan6> planFirstGrass(const FieldAimInput6 &input, const std::shared_ptr<std::vector<u32>> &outputs, double image)
+    {
+        auto wanted = [&input](const std::optional<FieldSim6::Encounter> &enc) {
+            return enc && !enc->horde
+                && std::find(input.targetSlots.begin(), input.targetSlots.end(), enc->slot) != input.targetSlots.end();
+        };
+        auto quiet = [](const FieldSim6 &field, int from, int to) {
+            for (int e : field.personEvents(to + MARGIN))
+            {
+                if (e >= from - MARGIN)
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        // Presses may land up to LAG frames late on the field: a constant lag in the read (taps), plus the press itself
+        const int LAG = std::max(0, input.lag);
+        const std::vector<int> errors { -4, 0, LAG / 3, 2 * LAG / 3, LAG };
+
+        std::vector<FieldSim6> states;
+        for (const auto &v : input.variants)
+        {
+            states.emplace_back(outputs, input.draws, -1, v.npc, input.arm);
+        }
+
+        // Everything happens in the last WINDOW frames before the aimed press: no stretch can fire in between (a stretch comes 600+
+        // frames after a re-arm), so the releases' spread can't reorder the draws. Before that the player stands still.
+        const int now = static_cast<int>(input.now - image);
+        const FieldAimStep6::Action ramp[]
+            = { FieldAimStep6::Action::Right, FieldAimStep6::Action::Left, FieldAimStep6::Action::Right, FieldAimStep6::Action::Left };
+
+        // Ramp from frame t: Right (one step), Left (into the wall), Right, Left; no encounter for any press error, hold or variant
+        auto placeRamp = [&](std::vector<FieldSim6> &sts, int t, int limit, std::vector<FieldAimStep6> &steps) -> int {
+            for (int m = 0; m < 4; m++)
+            {
+                const bool right = ramp[m] == FieldAimStep6::Action::Right;
+                const std::vector<int> holds = right ? std::vector<int> { 9, 14, 19 } : std::vector<int> { 26, 40 };
+                bool placed = false;
+                for (; t <= limit && !placed; t += 4)
+                {
+                    std::vector<FieldSim6> next;
+                    bool ok = true;
+                    for (const auto &from : sts)
+                    {
+                        FieldSim6 base = from;
+                        base.run(t - 12);
+                        if (base.stretchDue(t - 130, t + 30 + LAG) || !quiet(base, t - 4, t + 46 + LAG))
+                        {
+                            ok = false;
+                            break;
+                        }
+                        std::optional<FieldSim6> first;
+                        std::optional<FieldSim6> last;
+                        for (int e : errors)
+                        {
+                            for (int h : holds)
+                            {
+                                FieldSim6 field = base;
+                                field.held(t + e, h, right ? 99 : 1);
+                                field.run(t + 70 + LAG);
+                                if (field.encounter() || (first && !field.sameState(*first)))
+                                {
+                                    ok = false;
+                                    break;
+                                }
+                                if (!first)
+                                {
+                                    first = field;
+                                }
+                                last = field;
+                            }
+                            if (!ok)
+                            {
+                                break;
+                            }
+                        }
+                        if (!ok)
+                        {
+                            break;
+                        }
+                        // Earliest and latest press and release: their re-arms differ, and so may later stretches
+                        next.push_back(*first);
+                        next.push_back(*last);
+                    }
+                    if (ok)
+                    {
+                        steps.push_back({ ramp[m], t + image });
+                        sts = next;
+                        placed = true;
+                    }
+                }
+                if (!placed)
+                {
+                    return -1;
+                }
+                t += 66;
+            }
+            return t;
+        };
+
+        std::vector<FieldSim6> idle;
+        for (const auto &v : input.variants)
+        {
+            idle.emplace_back(outputs, input.draws, -1, v.npc, input.arm);
+        }
+
+        // Shiny frames in order: the ramp, k bumps in one quiet gap, then Up held on the beep
+        auto tryAim = [&](u32 advance, double press) -> std::optional<FieldAimPlan6> {
+            const int q = static_cast<int>(std::lround(press - image));
+            const int start = std::max(now + 60, q - WINDOW);
+            if (q - start < 400)
+            {
+                return std::nullopt;
+            }
+            for (int t0 = start; t0 < q - 400; t0 += 40)
+            {
+                std::vector<FieldSim6> states = idle;
+                std::vector<FieldAimStep6> steps;
+                const int t = placeRamp(states, t0, q - 330, steps);
+                if (t < 0)
+                {
+                    return std::nullopt; // later starts only leave less room
+                }
+                for (auto &field : states)
+                {
+                    field.run(t);
+                }
+                std::vector<int> bounds { t };
+                for (int e : states.front().personEvents(q))
+                {
+                    if (e > t)
+                    {
+                        bounds.push_back(e);
+                    }
+                }
+                bounds.push_back(q - 60);
+                for (int gi = static_cast<int>(bounds.size()) - 2; gi >= 0; gi--)
+                {
+                    const int lo = bounds[gi] + MARGIN + 2;
+                    const int hi = bounds[gi + 1] - MARGIN - 14 - LAG;
+                    const int cap = hi < lo ? -1 : (hi - lo) / BUMP_GAP + 1;
+                    for (int k = 0; k <= std::min(MAX_BUMPS, cap); k++)
+                    {
+                        if (k == 0 && gi != static_cast<int>(bounds.size()) - 2)
+                        {
+                            continue;
+                        }
+                        std::optional<FieldSim6::Encounter> result;
+                        bool good = true;
+                        for (const auto &from : states)
+                        {
+                            for (int place = 0; place < (k ? 2 : 1) && good; place++)
+                            {
+                                for (int h : { 3, 12 })
+                                {
+                                    FieldSim6 field = from;
+                                    for (int j = 0; j < k; j++)
+                                    {
+                                        field.bump(place == 0 ? lo + j * BUMP_GAP : hi - (k - 1 - j) * BUMP_GAP, h);
+                                    }
+                                    field.run(q - 12);
+                                    if (field.encounter() || !quiet(field, q + 3, q + 12 + LAG) || field.stretchDue(q - 130, q + 12 + LAG))
+                                    {
+                                        good = false;
+                                        break;
+                                    }
+                                    for (int e : errors)
+                                    {
+                                        FieldSim6 aim = field;
+                                        aim.held(q + e, 30);
+                                        aim.run(q + e + 12);
+                                        const auto &enc = aim.encounter();
+                                        if (!wanted(enc) || (result && result->slot != enc->slot))
+                                        {
+                                            good = false;
+                                            break;
+                                        }
+                                        result = enc;
+                                    }
+                                    if (!good)
+                                    {
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!good)
+                            {
+                                break;
+                            }
+                        }
+                        if (good && result)
+                        {
+                            FieldAimPlan6 plan;
+                            plan.steps = steps;
+                            if (k)
+                            {
+                                FieldAimStep6 bumps { FieldAimStep6::Action::Bumps, lo + image };
+                                bumps.until = hi + image;
+                                bumps.count = static_cast<u8>(k);
+                                plan.steps.push_back(bumps);
+                            }
+                            plan.steps.push_back({ FieldAimStep6::Action::AimUp, q + image });
+                            plan.advance = advance;
+                            plan.slot = result->slot;
+                            plan.rate = 1;
+                            return plan;
+                        }
+                    }
+                }
+            }
+            return std::nullopt;
+        };
+        return scanShiny(input, image + now + 460, tryAim);
+    }
+}
+
 std::optional<FieldAimPlan6> FieldAim6::plan(const FieldAimInput6 &input)
 {
     if (input.variants.empty() || input.targetSlots.empty())
@@ -266,8 +613,14 @@ std::optional<FieldAimPlan6> FieldAim6::plan(const FieldAimInput6 &input)
     }
 
     // Field draws: enough for the read's draws and ~20 minutes of field
-    auto outputs = std::make_shared<std::vector<u32>>(input.draws + 30000);
+    std::shared_ptr<std::vector<u32>> outputs;
+    if (input.outputs)
     {
+        outputs = std::make_shared<std::vector<u32>>(*input.outputs);
+    }
+    else
+    {
+        outputs = std::make_shared<std::vector<u32>>(input.draws + 30000);
         TinyMT tiny(input.tinySeed);
         for (u32 &value : *outputs)
         {
@@ -276,6 +629,10 @@ std::optional<FieldAimPlan6> FieldAim6::plan(const FieldAimInput6 &input)
     }
 
     const double image = input.image + input.delay - input.visibleLag; // timer frame of model frame 0
+    if (!input.timer)
+    {
+        return planFirstGrass(input, outputs, image);
+    }
     auto wanted = [&input](const std::optional<FieldSim6::Encounter> &enc) {
         return enc && !enc->horde && std::find(input.targetSlots.begin(), input.targetSlots.end(), enc->slot) != input.targetSlots.end();
     };

@@ -222,6 +222,59 @@ void FieldSearcher6Test::route8AfterRead()
     QVERIFY(std::abs(static_cast<int>(truth->next) - (5637 + 5)) <= 3);
 }
 
+void FieldSearcher6Test::route8FirstGrass()
+{
+    // 2DS film R8L1 (2026-12-18), first patch from Ambrette: one boot, TinyMT seed from the lab read, five waits on Route 8.
+    // Stretch onsets in frames after the field image; each wait has exactly one index in 30-6000, and the stretch it didn't see is
+    // predicted
+    struct Wait
+    {
+        FieldSpot6 spot;
+        std::vector<double> stretches;
+        u32 draws;
+        double next; // the following stretch on the film, or 0
+    };
+    const std::vector<Wait> waits = {
+        { FieldSpot6::Route8FirstRead, { 704.93, 1581.09, 2427.10, 3243.08, 3967.07, 4783.18, 5675.19, 6449.16 }, 967, 7237.23 },
+        { FieldSpot6::Route8FirstRead, { 646.86, 1390.92, 2112.94, 2853.04, 3577.06, 4317.13, 5073.06, 5881.04, 6687.18 }, 1260, 7489.20 },
+        { FieldSpot6::Route8FirstRead, { 763.11, 1575.36, 2311.32, 3185.24, 3959.22, 4695.33, 5537.47, 6263.35, 7117.33 }, 1550, 7995.50 },
+        { FieldSpot6::Route8First, { 722.35, 1486.26, 2270.33, 3038.33, 3776.30, 4520.36, 5326.38, 6126.41 }, 1800, 6872.46 },
+        { FieldSpot6::Route8First, { 774.88, 1550.97, 2422.90, 3145.02 }, 2095, 0 },
+    };
+    for (const auto &wait : waits)
+    {
+        FieldInput6 input;
+        input.spot = wait.spot;
+        input.seedMin = input.seedMax = 532933911;
+        input.drawsMin = 30;
+        input.drawsMax = 6000;
+        input.stretches = wait.stretches;
+        auto delay = FieldModel6::filmDelay(input.spot);
+        input.delayMin = delay.first;
+        input.delayMax = delay.second;
+        auto results = FieldSearcher6(input).searchAll();
+        QVERIFY(!results.empty());
+        std::set<u32> draws;
+        bool nextSeen = wait.next == 0;
+        for (const auto &result : results)
+        {
+            draws.insert(result.draws);
+            QCOMPARE(result.timer, u8(0));
+            nextSeen = nextSeen || std::abs(result.next - wait.next) <= 1.6;
+        }
+        QCOMPARE(draws, std::set<u32> { wait.draws });
+        QVERIFY(nextSeen);
+
+        // The ledge's model (with the timer) fits none of the long waits (4 stretches can fit by chance)
+        if (wait.stretches.size() < 8)
+        {
+            continue;
+        }
+        input.spot = FieldModel6::afterRead(wait.spot) ? FieldSpot6::Route8Read : FieldSpot6::Route8;
+        QVERIFY(FieldSearcher6(input).searchAll().empty());
+    }
+}
+
 void FieldSearcher6Test::wanderersText()
 {
     std::string text = FieldModel6::wanderersText(A_START, B_START);

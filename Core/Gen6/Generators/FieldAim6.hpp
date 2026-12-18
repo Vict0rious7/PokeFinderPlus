@@ -30,8 +30,8 @@
 #include <vector>
 
 /**
- * @brief The field after a battle, frame by frame: stretch, 16-frame timer, one person who looks around, and the player's
- * turns, steps and X menu. Frame 0 is the first map image.
+ * @brief The field after a battle or a read, frame by frame: stretch, 16-frame timer (where the spot has it), one person who
+ * looks around, and the player's turns, steps, held presses, bumps and X menu. Frame 0 is the first map image.
  */
 class FieldSim6
 {
@@ -46,7 +46,7 @@ public:
     /**
      * @param outputs TinyMT outputs, outputs[0] the first one (1-based index i is outputs[i - 1])
      * @param draws Index of the last draw before the idle arm
-     * @param timer First tick of the 16-frame timer
+     * @param timer First tick of the 16-frame timer, or -1 where the spot has none (the 2-frame grid then follows the arm)
      * @param npc First event of the person who looks around
      * @param arm Frame of the idle arm
      */
@@ -55,6 +55,38 @@ public:
     void turn(int press);
     void step(int press);
     void xmenu(int open, int close);
+
+    /**
+     * @brief A new direction held \p hold frames: its check first, then one check per step taken while held (at most \p maxSteps,
+     * a wall stops the walk), the idle re-arm on release (route8-loop1 emulator runs, 2026-12-18)
+     * @return Steps taken
+     */
+    int held(int press, int hold, int maxSteps = 99);
+
+    /**
+     * @brief Pushing against a wall for \p hold frames: the idle re-arm on release, no check
+     */
+    void bump(int press, int hold);
+
+    /**
+     * @brief Frames of the person's events from now to \p until, with no player action
+     */
+    std::vector<int> personEvents(int until) const;
+
+    /**
+     * @brief Whether the next stretch draw falls in [\p from, \p to]
+     */
+    bool stretchDue(int from, int to) const;
+
+    int frame() const
+    {
+        return f;
+    }
+
+    /**
+     * @brief State that decides what comes next (draw index, person, encounter ramp)
+     */
+    bool sameState(const FieldSim6 &other) const;
 
     /**
      * @brief Runs to frame \p frame, or to the frame of an encounter
@@ -94,13 +126,15 @@ private:
         StepCheck,
         Open,
         Close,
-        Resume
+        Resume,
+        Stop
     };
 
     struct Scheduled
     {
         int frame;
         Action action;
+        int order; ///< Same frame: lower first (a check before a re-arm)
     };
 
     std::shared_ptr<const std::vector<u32>> outputs;
@@ -119,6 +153,7 @@ private:
     int rate = 1;
     u8 hordeRate;
     bool timerOn = true;
+    bool hasTimer = true;
     bool idleOn = true;
     bool stepped = false;
 
@@ -127,7 +162,7 @@ private:
     {
         return (frame & 1) == parity ? frame : frame + 1;
     }
-    void schedule(int frame, Action action);
+    void schedule(int frame, Action action, int order = 0);
     void perform(Action action);
     void check(bool stepCheck);
 };
@@ -137,16 +172,19 @@ private:
  */
 struct FieldVariant6
 {
-    u8 timer;
+    u8 timer; ///< 0 where the spot has no timer
     s16 npc;
 };
 
 struct FieldAimInput6
 {
     u32 tinySeed = 0;
+    std::shared_ptr<const std::vector<u32>> outputs; ///< Tools and tests: TinyMT outputs (outputs[0] = draw 1) used instead of tinySeed's
     u32 draws = 0; ///< From the read (Route 8, after a battle)
     std::vector<FieldVariant6> variants; ///< Every timer variant the read left for this seed and draw count
     int arm = 5; ///< Frame of the idle arm after the first map image: 5 after a battle, 9 after a summary read
+    bool timer = true; ///< The spot has the 16-frame timer (Route 8's ledge); false at the first grass from Ambrette
+    int lag = 8; ///< First grass: how late a press may land on the field, in frames (film read: ~8; stretch taps: their lag's spread)
     double image = 0; ///< Timer frame of the first map image (the tap the stretches count from)
     double delay = 5; ///< The read's delay: stretch seen minus its draw (frames)
     double visibleLag = 5; ///< Frames from a stretch's draw to its first visible change (emulator, 7 of 7)
@@ -166,9 +204,15 @@ struct FieldAimStep6
         Turn,
         OpenX,
         CloseX,
-        AimTurn
+        AimTurn,
+        Right, ///< First grass: press Right, one step
+        Left, ///< First grass: hold Left until the wall stops you
+        Bumps, ///< First grass: push Left against the wall, count times, between frame and until
+        AimUp ///< First grass: hold Up, pressed on the beep
     } action;
     double frame; ///< Timer frame of the press
+    double until = 0; ///< Bumps: last frame of the window
+    u8 count = 0; ///< Bumps: how many
 };
 
 struct FieldAimPlan6
@@ -189,7 +233,8 @@ namespace FieldAim6
     u8 slotOf(u32 value);
 
     /**
-     * @brief Plans step, four turns, X, X and the aimed turn for a shiny Pokemon of a wanted slot; nullopt if none fits
+     * @brief Plans the aim for a shiny Pokemon of a wanted slot; nullopt if none fits. Ledge (timer): step, four turns, X, X and
+     * the aimed turn. First grass (no timer, wall on the left): Right, Left, Right, Left, bumps in one quiet gap, then Up held
      */
     std::optional<FieldAimPlan6> plan(const FieldAimInput6 &input);
 

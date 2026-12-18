@@ -35,7 +35,9 @@ enum class FieldSpot6 : u8
 {
     AmbretteLab, ///< Fossil lab at the reviver: stretch, two wanderers, one person who looks around. After Continue
     Route8, ///< Route 8 tall grass: stretch, the grass's 16-frame timer, one person who looks around. After a battle (template B)
-    Route8Read ///< Same spot, after reading a Pokemon's summary from the X menu (stretch.c's template R: arm + 9, timer phase 23)
+    Route8Read, ///< Same spot, after reading a Pokemon's summary from the X menu (stretch.c's template R: arm + 9, timer phase 23)
+    Route8First, ///< Route 8, first tall grass from Ambrette: stretch and one person who looks around, no 16-frame timer. After a battle
+    Route8FirstRead ///< Same spot, after a summary read (arm + 9)
 };
 
 /**
@@ -59,7 +61,7 @@ struct FieldResult6
     u32 seed; ///< TinyMT seed (the clock at boot in ms since 2000, mod 2^32)
     u32 draws; ///< Lab: draws before the look-around person's first draw. Route 8: index of the last draw before the arm
     s16 look; ///< Lab: look-around person's start offset (frames). Route 8: its first event (frames after the map image)
-    u8 timer; ///< Route 8: first tick of the 16-frame timer (frames after the map image); 0 in the lab
+    u8 timer; ///< Route 8: first tick of the 16-frame timer (frames after the map image); 0 in the lab and where there is no timer
     FieldWanderer6 a; ///< Lab only
     FieldWanderer6 b; ///< Lab only
     float delay; ///< Observed stretch minus the model's draw, middle of the window that fits every stretch (frames)
@@ -90,6 +92,12 @@ namespace FieldModel6
 {
     /// Model frame of the idle timer's arm after the first map image, per spot
     int armFrame(FieldSpot6 spot);
+
+    /// Whether the spot has the 16-frame timer (the ledge patch of Route 8 has it, the first patch from Ambrette doesn't)
+    bool hasTimer(FieldSpot6 spot);
+
+    /// Whether the field came back from a summary read (else from a battle); false in the lab
+    bool afterRead(FieldSpot6 spot);
 
     /// Default delay window (observed minus draw) for a film read of the stretch onsets, per spot
     std::pair<double, double> filmDelay(FieldSpot6 spot);

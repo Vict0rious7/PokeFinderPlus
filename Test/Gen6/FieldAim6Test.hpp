@@ -33,6 +33,8 @@ private slots:
     void slotWeights();
     void planHitsItsTarget();
     void noPlanWithoutVariants();
+    void firstGrassSimulator();
+    void firstGrassPlan();
 };
 
 #endif // FIELDAIM6TEST_HPP

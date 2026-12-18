@@ -7376,6 +7376,22 @@ Profile is missing or has an incompatible SHA cache.</source>
         <source>Aim</source>
         <translation>Viser</translation>
     </message>
+    <message>
+        <source>Right</source>
+        <translation>Droite</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Gauche</translation>
+    </message>
+    <message>
+        <source>Bump ×%1</source>
+        <translation>Cogner ×%1</translation>
+    </message>
+    <message>
+        <source>Aim (Up)</source>
+        <translation>Viser (haut)</translation>
+    </message>
 </context>
 <context>
     <name>FieldTableModel6</name>
@@ -7495,12 +7511,20 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Labo de Roche-sur-Gliffe</translation>
     </message>
     <message>
-        <source>Route 8</source>
-        <translation>Route 8</translation>
+        <source>Route 8, First Grass</source>
+        <translation>Route 8, première herbe</translation>
     </message>
     <message>
-        <source>Route 8 (After a Read)</source>
-        <translation>Route 8 (après un résumé)</translation>
+        <source>Route 8, First Grass (After a Read)</source>
+        <translation>Route 8, première herbe (après un résumé)</translation>
+    </message>
+    <message>
+        <source>Route 8, Ledge</source>
+        <translation>Route 8, corniche</translation>
+    </message>
+    <message>
+        <source>Route 8, Ledge (After a Read)</source>
+        <translation>Route 8, corniche (après un résumé)</translation>
     </message>
     <message>
         <source>3DS Clock</source>

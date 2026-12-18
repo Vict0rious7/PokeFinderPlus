@@ -35,6 +35,7 @@ private slots:
     void labRejectsWrongClock();
     void route8();
     void route8AfterRead();
+    void route8FirstGrass();
     void wanderersText();
     void invalid();
 };
