@@ -27,7 +27,9 @@
 #include <QWidget>
 #include <optional>
 
+class FieldAimModel6;
 class FieldTableModel6;
+class Profile6;
 
 namespace Ui
 {
@@ -40,6 +42,12 @@ namespace Ui
 class FieldTiny6 final : public QWidget
 {
     Q_OBJECT
+signals:
+    /**
+     * @brief Emits that the profiles have been changed
+     */
+    void profilesChanged(int);
+
 public:
     /**
      * @brief Construct a new FieldTiny6 object
@@ -58,9 +66,17 @@ public:
      */
     static std::optional<std::vector<double>> parseFrames(const QString &text);
 
+public slots:
+    /**
+     * @brief Reloads profiles
+     */
+    void updateProfiles();
+
 private:
     Ui::FieldTiny6 *ui;
     FieldTableModel6 *model;
+    FieldAimModel6 *aimModel;
+    const Profile6 *currentProfile = nullptr;
     FieldSearcher6 *running = nullptr;
 
     /**
@@ -74,6 +90,21 @@ private:
     FieldSpot6 spot() const;
 
 private slots:
+    /**
+     * @brief Plans the aim from the Generator's inputs
+     */
+    void generate();
+
+    /**
+     * @brief Fills the Generator from a read of the Searcher (Route 8 after a battle)
+     */
+    void useRead(const QModelIndex &index);
+
+    /**
+     * @brief Updates the profile and the Pokemon of the spot
+     */
+    void profileChanged(const Profile6 &profile);
+
     /**
      * @brief Shows the inputs that apply
      */

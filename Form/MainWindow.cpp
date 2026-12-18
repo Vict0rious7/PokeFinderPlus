@@ -835,6 +835,8 @@ void MainWindow::openFieldTiny6() // PokeFinderPlus
     if (!fieldTiny6)
     {
         fieldTiny6 = new FieldTiny6();
+        connect(fieldTiny6, &FieldTiny6::profilesChanged, this, &MainWindow::updateProfiles);
+        connect(this, &MainWindow::profilesChanged6, fieldTiny6, &FieldTiny6::updateProfiles);
     }
     fieldTiny6->show();
     fieldTiny6->raise();

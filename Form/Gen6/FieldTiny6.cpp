@@ -21,7 +21,15 @@
 
 #include "FieldTiny6.hpp"
 #include "ui_FieldTiny6.h"
+#include <Core/Enum/Game.hpp>
+#include <Core/Gen6/Encounters6.hpp>
+#include <Core/Gen6/Profile6.hpp>
+#include <Core/Gen6/WildArea6.hpp>
+#include <Core/Util/Translator.hpp>
+#include <Form/Gen6/Profile/ProfileDisplay6.hpp>
 #include <Model/Gen6/FieldModel6.hpp>
+#include <QCursor>
+#include <QGuiApplication>
 #include <QMessageBox>
 #include <QRegularExpression>
 #include <QSettings>
@@ -52,10 +60,17 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     ui->setupUi(this);
     setAttribute(Qt::WA_QuitOnClose, false);
 
+    ui->profileDisplay->setup(settingPrefix, Game::Gen6);
+
     model = new FieldTableModel6(ui->tableView);
     ui->tableView->setModel(model);
+    aimModel = new FieldAimModel6(ui->tableViewAim);
+    ui->tableViewAim->setModel(aimModel);
 
     ui->textBoxSeed->setValues(InputType::Seed32Bit);
+    ui->textBoxAimTiny->setValues(InputType::Seed32Bit);
+    ui->textBoxAimSeed->setValues(InputType::Seed32Bit);
+    ui->comboBoxAimSpot->addItem(tr("Route 8"));
 
     ui->comboBoxSpot->addItem(tr("Ambrette Lab"), static_cast<int>(FieldSpot6::AmbretteLab));
     ui->comboBoxSpot->addItem(tr("Route 8"), static_cast<int>(FieldSpot6::Route8));
@@ -77,6 +92,8 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
         box->setValue(setting.value(box->objectName(), box->value()).toDouble());
     }
     ui->textBoxSeed->setText(setting.value("seed").toString());
+    ui->textBoxAimTiny->setText(setting.value("aimTiny").toString());
+    ui->textBoxAimSeed->setText(setting.value("aimSeed").toString());
     ui->lineEditWalkers->setText(setting.value("walkers").toString());
     if (setting.contains("geometry"))
     {
@@ -84,10 +101,15 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     }
     setting.endGroup();
 
+    connect(ui->profileDisplay, &ProfileDisplay6::profileChanged, this, &FieldTiny6::profileChanged);
+    connect(ui->profileDisplay, &ProfileDisplay6::profilesChanged, this, &FieldTiny6::profilesChanged);
+    connect(ui->pushButtonGenerate, &QPushButton::clicked, this, &FieldTiny6::generate);
+    connect(ui->tableView, &QTableView::doubleClicked, this, &FieldTiny6::useRead);
     connect(ui->pushButtonSearch, &QPushButton::clicked, this, &FieldTiny6::startSearch);
     connect(ui->comboBoxSpot, &QComboBox::currentIndexChanged, this, &FieldTiny6::spotChanged);
     connect(ui->comboBoxSeedFrom, &QComboBox::currentIndexChanged, this, &FieldTiny6::inputsChanged);
 
+    updateProfiles();
     inputsChanged();
 }
 
@@ -112,6 +134,8 @@ FieldTiny6::~FieldTiny6()
         setting.setValue(box->objectName(), box->value());
     }
     setting.setValue("seed", ui->textBoxSeed->text());
+    setting.setValue("aimTiny", ui->textBoxAimTiny->text());
+    setting.setValue("aimSeed", ui->textBoxAimSeed->text());
     setting.setValue("walkers", ui->lineEditWalkers->text());
     setting.setValue("geometry", saveGeometry());
     setting.endGroup();
@@ -294,4 +318,124 @@ void FieldTiny6::startSearch()
         }
     });
     timer->start(100);
+}
+
+void FieldTiny6::updateProfiles()
+{
+    ui->profileDisplay->updateProfiles();
+}
+
+void FieldTiny6::profileChanged(const Profile6 &profile)
+{
+    currentProfile = &profile;
+
+    // The spot's Pokemon, one entry per species with its slots
+    QString previous = ui->comboBoxAimPokemon->currentText();
+    ui->comboBoxAimPokemon->clear();
+    Game version = (profile.getVersion() & Game::XY) != Game::None ? profile.getVersion() : Game::X;
+    for (const WildArea6 *area : Encounters6::getWildAreas(version, WildType6::Grass))
+    {
+        if (std::string(area->location) != "Route 8")
+        {
+            continue;
+        }
+        std::vector<u16> species;
+        for (u8 slot = 0; slot < area->count; slot++)
+        {
+            if (std::find(species.begin(), species.end(), area->pokemon[slot].specie) == species.end())
+            {
+                species.push_back(area->pokemon[slot].specie);
+            }
+        }
+        for (u16 specie : species)
+        {
+            QVariantList slotList;
+            for (u8 slot = 0; slot < area->count; slot++)
+            {
+                if (area->pokemon[slot].specie == specie)
+                {
+                    slotList.append(slot);
+                }
+            }
+            ui->comboBoxAimPokemon->addItem(QString::fromStdString(Translator::getSpecie(specie)), slotList);
+        }
+        break;
+    }
+    int index = ui->comboBoxAimPokemon->findText(previous);
+    ui->comboBoxAimPokemon->setCurrentIndex(std::max(index, 0));
+}
+
+void FieldTiny6::useRead(const QModelIndex &index)
+{
+    if (!index.isValid() || spot() != FieldSpot6::Route8)
+    {
+        return;
+    }
+    const FieldResult6 &read = model->getItem(index.row());
+    ui->textBoxAimTiny->setText(QString::number(read.seed, 16).toUpper());
+    ui->spinBoxAimDraws->setValue(static_cast<int>(read.draws));
+    ui->spinBoxAimTimer->setValue(read.timer);
+    ui->spinBoxAimNpc->setValue(read.look);
+    ui->doubleSpinBoxAimDelay->setValue(read.delay);
+    ui->tabWidget->setCurrentWidget(ui->tabGenerator);
+}
+
+void FieldTiny6::generate()
+{
+    if (currentProfile == nullptr || (currentProfile->getVersion() & Game::XY) == Game::None)
+    {
+        QMessageBox msg(QMessageBox::Warning, tr("X/Y only"), tr("Select an X or Y profile."));
+        msg.exec();
+        return;
+    }
+    if (ui->textBoxAimTiny->text().isEmpty() || ui->textBoxAimSeed->text().isEmpty() || ui->comboBoxAimPokemon->count() == 0)
+    {
+        QMessageBox msg(QMessageBox::Warning, tr("Missing information"), tr("Please insert missing information"));
+        msg.exec();
+        return;
+    }
+
+    FieldAimInput6 input;
+    input.tinySeed = ui->textBoxAimTiny->getUInt();
+    input.draws = static_cast<u32>(ui->spinBoxAimDraws->value());
+    input.image = ui->spinBoxAimImage->value();
+    input.delay = ui->doubleSpinBoxAimDelay->value();
+    input.now = ui->spinBoxAimNow->value();
+    input.mtSeed = ui->textBoxAimSeed->getUInt();
+    input.offset = ui->spinBoxAimOffset->value();
+    input.frames = static_cast<u32>(ui->spinBoxAimFrames->value());
+    input.settings.tsv = currentProfile->getTSV();
+    input.settings.trv = currentProfile->getTRV();
+    input.settings.pidRolls = Wild6Model::pidRolls(WildType6::Grass, currentProfile->getShinyCharm(), 0);
+    for (const QVariant &slot : ui->comboBoxAimPokemon->currentData().toList())
+    {
+        input.targetSlots.push_back(static_cast<u8>(slot.toInt()));
+    }
+
+    // Every timer variant the read left for this seed and draw count, else the one typed in
+    for (int row = 0; row < model->rowCount(); row++)
+    {
+        const FieldResult6 &read = model->getItem(row);
+        if (read.seed == input.tinySeed && read.draws == input.draws && read.timer != 0)
+        {
+            input.variants.push_back({ read.timer, read.look });
+        }
+    }
+    if (input.variants.empty())
+    {
+        input.variants.push_back({ static_cast<u8>(ui->spinBoxAimTimer->value()), static_cast<s16>(ui->spinBoxAimNpc->value()) });
+    }
+
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    auto plan = FieldAim6::plan(input);
+    QGuiApplication::restoreOverrideCursor();
+    if (!plan)
+    {
+        aimModel->clearModel();
+        QMessageBox msg(QMessageBox::Warning, tr("No plan"), tr("No shiny frame fits within Max Frames"));
+        msg.exec();
+        return;
+    }
+    aimModel->setPlan(*plan, ui->comboBoxAimPokemon->currentText());
+    ui->tableViewAim->resizeColumnsToContents();
 }

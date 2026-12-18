@@ -16,12 +16,13 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
- * PokeFinderPlus: new file, results of the Gen 6 Field TinyMT read.
+ * PokeFinderPlus: new file, results of the Gen 6 Field TinyMT read and aim.
  */
 
 #include "FieldModel6.hpp"
 #include <QDateTime>
 #include <QTimeZone>
+#include <cmath>
 
 FieldTableModel6::FieldTableModel6(QObject *parent) : TableModel(parent)
 {
@@ -93,4 +94,65 @@ void FieldTableModel6::setRead(FieldSpot6 spot, u64 clockStart)
     this->spot = spot;
     this->clockStart = clockStart;
     endResetModel();
+}
+
+FieldAimModel6::FieldAimModel6(QObject *parent) : TableModel(parent)
+{
+}
+
+int FieldAimModel6::columnCount(const QModelIndex &parent) const
+{
+    return 5;
+}
+
+QVariant FieldAimModel6::data(const QModelIndex &index, int role) const
+{
+    if (role == Qt::DisplayRole)
+    {
+        const auto &step = model[index.row()];
+        bool aim = step.action == FieldAimStep6::Action::AimTurn;
+        switch (index.column())
+        {
+        case 0:
+            switch (step.action)
+            {
+            case FieldAimStep6::Action::Step:
+                return tr("Step");
+            case FieldAimStep6::Action::Turn:
+                return tr("Turn");
+            case FieldAimStep6::Action::OpenX:
+            case FieldAimStep6::Action::CloseX:
+                return QString("X");
+            case FieldAimStep6::Action::AimTurn:
+                return tr("Aim");
+            }
+            break;
+        case 1:
+            return static_cast<qlonglong>(std::llround(step.frame));
+        case 2:
+            return aim ? QVariant(plan.advance) : QVariant("-");
+        case 3:
+            return aim ? pokemon : QString("-");
+        case 4:
+            return aim ? QString("%1%").arg(qRound(plan.rate * 100)) : QString("-");
+        }
+    }
+    return QVariant();
+}
+
+QVariant FieldAimModel6::headerData(int section, Qt::Orientation orientation, int role) const
+{
+    if (role == Qt::DisplayRole && orientation == Qt::Horizontal)
+    {
+        return header[section];
+    }
+    return QVariant();
+}
+
+void FieldAimModel6::setPlan(const FieldAimPlan6 &plan, const QString &pokemon)
+{
+    this->plan = plan;
+    this->pokemon = pokemon;
+    clearModel();
+    addItems(plan.steps);
 }

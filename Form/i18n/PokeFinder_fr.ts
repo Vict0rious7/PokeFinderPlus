@@ -7343,6 +7343,41 @@ Profile is missing or has an incompatible SHA cache.</source>
     </message>
 </context>
 <context>
+    <name>FieldAimModel6</name>
+    <message>
+        <source>Action</source>
+        <translation>Action</translation>
+    </message>
+    <message>
+        <source>Frame</source>
+        <translation>Frame</translation>
+    </message>
+    <message>
+        <source>Advances</source>
+        <translation>Avances</translation>
+    </message>
+    <message>
+        <source>Pokémon</source>
+        <translation>Pokémon</translation>
+    </message>
+    <message>
+        <source>Rate</source>
+        <translation>Taux</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Pas</translation>
+    </message>
+    <message>
+        <source>Turn</source>
+        <translation>Tourner</translation>
+    </message>
+    <message>
+        <source>Aim</source>
+        <translation>Viser</translation>
+    </message>
+</context>
+<context>
     <name>FieldTableModel6</name>
     <message>
         <source>Seed</source>
@@ -7498,6 +7533,78 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <source>Invalid settings</source>
         <translation>Paramètres invalides</translation>
+    </message>
+    <message>
+        <source>Generator</source>
+        <translation>Générateur</translation>
+    </message>
+    <message>
+        <source>TinyMT Seed</source>
+        <translation>Seed TinyMT</translation>
+    </message>
+    <message>
+        <source>Draws</source>
+        <translation>Tirages</translation>
+    </message>
+    <message>
+        <source>Timer</source>
+        <translation>Timer</translation>
+    </message>
+    <message>
+        <source>NPC</source>
+        <translation>PNJ</translation>
+    </message>
+    <message>
+        <source>Map Image</source>
+        <translation>Image de la carte</translation>
+    </message>
+    <message>
+        <source>Delay</source>
+        <translation>Délai</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Maintenant</translation>
+    </message>
+    <message>
+        <source>MT Seed</source>
+        <translation>Seed MT</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Décalage</translation>
+    </message>
+    <message>
+        <source>Pokémon</source>
+        <translation>Pokémon</translation>
+    </message>
+    <message>
+        <source>Generate</source>
+        <translation>Générer</translation>
+    </message>
+    <message>
+        <source>Max Frames</source>
+        <translation>Frames max</translation>
+    </message>
+    <message>
+        <source>X/Y only</source>
+        <translation>X/Y seulement</translation>
+    </message>
+    <message>
+        <source>Select an X or Y profile.</source>
+        <translation>Choisissez un profil X ou Y.</translation>
+    </message>
+    <message>
+        <source>No plan</source>
+        <translation>Aucun plan</translation>
+    </message>
+    <message>
+        <source>No shiny frame fits within Max Frames</source>
+        <translation>Aucune frame shiny ne convient avant Frames max</translation>
+    </message>
+    <message>
+        <source>Please insert missing information</source>
+        <translation>Veuillez compléter les informations manquantes</translation>
     </message>
 </context>
 <context>

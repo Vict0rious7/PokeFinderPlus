@@ -67,6 +67,7 @@
 #include <Test/Gen5/StaticGenerator5Test.hpp>
 #include <Test/Gen5/WildGenerator5Test.hpp>
 #include <Test/Gen6/EggGenerator6Test.hpp> // PokeFinderPlus
+#include <Test/Gen6/FieldAim6Test.hpp> // PokeFinderPlus
 #include <Test/Gen6/FieldSearcher6Test.hpp> // PokeFinderPlus
 #include <Test/Gen6/SaveSeedSearcher6Test.hpp> // PokeFinderPlus
 #include <Test/Gen6/SeedSearcher6Test.hpp> // PokeFinderPlus
@@ -174,6 +175,7 @@ int main()
 
     // Gen 6 (PokeFinderPlus)
     status += runTest<EggGenerator6Test>(fails);
+    status += runTest<FieldAim6Test>(fails); // PokeFinderPlus
     status += runTest<FieldSearcher6Test>(fails); // PokeFinderPlus
     status += runTest<SaveSeedSearcher6Test>(fails);
     status += runTest<SeedSearcher6Test>(fails);

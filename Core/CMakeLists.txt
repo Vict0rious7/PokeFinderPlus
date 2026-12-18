@@ -256,6 +256,8 @@ add_library(PokeFinderCore STATIC
     Gen6/Generators/EggGenerator6.hpp
     Gen6/Generators/IDGenerator6.cpp
     Gen6/Generators/IDGenerator6.hpp
+    Gen6/Generators/FieldAim6.cpp
+    Gen6/Generators/FieldAim6.hpp
     Gen6/Generators/StaticGenerator6.cpp
     Gen6/Generators/StaticGenerator6.hpp
     Gen6/Generators/WildGenerator6.cpp
