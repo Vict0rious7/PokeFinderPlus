@@ -47,6 +47,7 @@ namespace
         { "IDs5", "#gen5" },
         { "Static5", "#gen5" },
         { "ProfileCalibrator5", "bw/calibration/" },
+        { "FieldTiny6", "xyoras/field-tinymt/" }, // PokeFinderPlus
     };
 
     bool isPrimary(const QPushButton *button)
