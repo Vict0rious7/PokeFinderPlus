@@ -331,3 +331,68 @@ void FieldAim6Test::firstGrassPlan()
         }
     }
 }
+
+void FieldAim6Test::firstGrassAfterMoves()
+{
+    // After free moves: the read's state (draws before the first stretch, the person's phase), bumps and the aim only. One person
+    // variant: several drift apart within a minute or two (a stretch meeting one of the person's moves), so a long wait needs more
+    // stretches
+    FieldAimInput6 input;
+    input.tinySeed = 532933911;
+    input.draws = 1808;
+    input.afterMoves = true;
+    input.timer = false;
+    input.variants.push_back({ 0, 34 });
+    input.image = 0;
+    input.delay = 5;
+    input.now = 900;
+    input.mtSeed = 0x12345678;
+    input.offset = 1500;
+    input.settings.tsv = 1234;
+    input.settings.pidRolls = 1;
+    input.targetSlots = { 7, 9 };
+    input.frames = 150000;
+
+    auto plan = FieldAim6::plan(input);
+    QVERIFY(plan.has_value());
+    QVERIFY(plan->slot == 7 || plan->slot == 9);
+    QVERIFY(FieldAim6::shinyAt(input.mtSeed, plan->advance, input.settings));
+    for (const auto &step : plan->steps)
+    {
+        QVERIFY(step.action == FieldAimStep6::Action::Bumps || step.action == FieldAimStep6::Action::AimUp);
+    }
+
+    auto outputs = tiny(input.tinySeed, 40000);
+    for (const auto &v : input.variants)
+    {
+        for (int late : { 0, 4, 8 })
+        {
+            for (int spread : { 0, 1 })
+            {
+                FieldSim6 field = FieldSim6::afterMoves(outputs, input.draws, v.npc);
+                int aim = 0;
+                for (const auto &step : plan->steps)
+                {
+                    const int f = static_cast<int>(std::lround(step.frame)) + late;
+                    if (step.action == FieldAimStep6::Action::Bumps)
+                    {
+                        const int until = static_cast<int>(std::lround(step.until)) + late;
+                        for (int j = 0; j < step.count; j++)
+                        {
+                            int t = spread == 0 ? f + 24 * j : until - 24 * (step.count - 1 - j);
+                            field.bump(t, 6);
+                        }
+                    }
+                    else
+                    {
+                        aim = f;
+                        field.held(f, 30);
+                    }
+                }
+                field.run(aim + 40);
+                QVERIFY(field.encounter().has_value());
+                QCOMPARE(field.encounter()->slot, plan->slot);
+            }
+        }
+    }
+}

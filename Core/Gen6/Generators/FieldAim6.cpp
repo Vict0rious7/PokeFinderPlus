@@ -62,6 +62,20 @@ FieldSim6::FieldSim6(std::shared_ptr<const std::vector<u32>> outputs, u32 draws,
     schedule(arm, Action::Arm);
 }
 
+FieldSim6 FieldSim6::afterMoves(std::shared_ptr<const std::vector<u32>> outputs, u32 draws, int npc, u8 hordeRate)
+{
+    FieldSim6 field(std::move(outputs), draws, -1, npc >= 0 ? npc : -1, 1, hordeRate);
+    field.pending.clear();
+    field.parity = 0; // stretch draws fall on the field's grid
+    field.f = 0;
+    field.idle = INTERVAL + 2 * field.range(90);
+    field.lookPending = npc < 0 ? -npc : -1;
+    field.stepped = true;
+    field.safe = 0;
+    field.rate = MAX_RATE;
+    return field;
+}
+
 int FieldSim6::range(u32 k)
 {
     n++;
@@ -492,22 +506,25 @@ namespace
         std::vector<FieldSim6> idle;
         for (const auto &v : input.variants)
         {
-            idle.emplace_back(outputs, input.draws, -1, v.npc, input.arm);
+            idle.push_back(input.afterMoves ? FieldSim6::afterMoves(outputs, input.draws, v.npc)
+                                            : FieldSim6(outputs, input.draws, -1, v.npc, input.arm));
         }
 
         // Shiny frames in order: the ramp, k bumps in one quiet gap, then Up held on the beep
         auto tryAim = [&](u32 advance, double press) -> std::optional<FieldAimPlan6> {
             const int q = static_cast<int>(std::lround(press - image));
             const int start = std::max(now + 60, q - WINDOW);
-            if (q - start < 400)
+            if (q - start < (input.afterMoves ? 160 : 400))
             {
                 return std::nullopt;
             }
-            for (int t0 = start; t0 < q - 400; t0 += 40)
+            for (int t0 = start; t0 < q - (input.afterMoves ? 159 : 400); t0 += input.afterMoves ? 100000 : 40)
             {
                 std::vector<FieldSim6> states = idle;
                 std::vector<FieldAimStep6> steps;
-                const int t = placeRamp(states, t0, q - 330, steps);
+                // After free moves the ramp is done: only the bumps and the aim, in the last ~9 s (a stretch needs 600 frames after a
+                // re-arm)
+                const int t = input.afterMoves ? std::max(now + 60, q - 560) : placeRamp(states, t0, q - 330, steps);
                 if (t < 0)
                 {
                     return std::nullopt; // later starts only leave less room
@@ -601,7 +618,7 @@ namespace
             }
             return std::nullopt;
         };
-        return scanShiny(input, image + now + 460, tryAim);
+        return scanShiny(input, image + now + (input.afterMoves ? 160 : 460), tryAim);
     }
 }
 

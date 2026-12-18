@@ -275,6 +275,32 @@ void FieldSearcher6Test::route8FirstGrass()
     }
 }
 
+void FieldSearcher6Test::route8FirstGrassAfterMoves()
+{
+    // The same film's waits read with no template (the person's phase free, frame 0 = the first stretch's draw): 4 stretches single out
+    // the first stretch's draw in a window of +-400 after 5 stretches (4 can leave a second index)
+    const std::vector<std::pair<std::vector<double>, u32>> waits = {
+        { { 646.86, 1390.92, 2112.94, 2853.04, 3577.06 }, 1269 },
+        { { 763.11, 1575.36, 2311.32, 3185.24, 3959.22 }, 1561 },
+        { { 722.35, 1486.26, 2270.33, 3038.33, 3776.30 }, 1809 },
+    };
+    for (const auto &[stretches, first] : waits)
+    {
+        FieldInput6 input;
+        input.spot = FieldSpot6::Route8FirstFree;
+        input.seedMin = input.seedMax = 532933911;
+        input.drawsMin = first - 400;
+        input.drawsMax = first + 400;
+        input.stretches = stretches;
+        std::set<u32> draws;
+        for (const auto &result : FieldSearcher6(input).searchAll())
+        {
+            draws.insert(result.draws);
+        }
+        QCOMPARE(draws, std::set<u32> { first - 1 });
+    }
+}
+
 void FieldSearcher6Test::wanderersText()
 {
     std::string text = FieldModel6::wanderersText(A_START, B_START);

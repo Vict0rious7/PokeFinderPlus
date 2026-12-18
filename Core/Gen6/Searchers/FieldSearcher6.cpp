@@ -134,6 +134,8 @@ int FieldModel6::armFrame(FieldSpot6 spot)
     case FieldSpot6::Route8Read:
     case FieldSpot6::Route8FirstRead:
         return 9;
+    case FieldSpot6::Route8FirstFree:
+        return 0;
     }
     return 0;
 }
@@ -319,7 +321,11 @@ void FieldSearcher6::searchSeed(u32 seed, std::vector<FieldResult6> &out) const
     {
         outputs[i] = tiny.next();
     }
-    if (input.spot == FieldSpot6::AmbretteLab)
+    if (input.spot == FieldSpot6::Route8FirstFree)
+    {
+        searchFree(outputs.data(), seed, out);
+    }
+    else if (input.spot == FieldSpot6::AmbretteLab)
     {
         searchLab(outputs.data(), seed, out);
     }
@@ -552,6 +558,98 @@ void FieldSearcher6::searchLab(const u32 *outputs, u32 seed, std::vector<FieldRe
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+void FieldSearcher6::searchFree(const u32 *outputs, u32 seed, std::vector<FieldResult6> &out) const
+{
+    // 1-based outputs: O[i] = outputs[i - 1]. Frame 0 = the first stretch's draw (index n1); the person's next event e in 1..260, or a
+    // pending turn resuming at 1..20. Every later stretch must fit one common delay (the observed frame of frame 0).
+    auto O = [outputs](int i) { return outputs[i - 1]; };
+    const auto &T = input.stretches;
+    const int want = static_cast<int>(T.size());
+    const double u = input.tolerance;
+    const int limit = static_cast<int>(input.drawsMax) + OUTPUTS - 200;
+    for (u32 n1 = std::max<u32>(input.drawsMin, 2); n1 <= input.drawsMax; n1++)
+    {
+        // The first gap alone already fixes the first draw's value
+        if (720 + 2 * range(O(static_cast<int>(n1)), 90) < (T[1] - T[0]) - 2 * u - 1
+            || 720 + 2 * range(O(static_cast<int>(n1)), 90) > (T[1] - T[0]) + 2 * u + 1)
+        {
+            continue;
+        }
+        for (int pend = 0; pend <= 1; pend++)
+        {
+            for (int e = 1; e <= (pend ? 20 : 260); e++)
+            {
+                int npc = pend ? -1 : e;
+                int pending = pend ? e : -1;
+                int n = static_cast<int>(n1);
+                int idle = INTERVAL + 2 * range(O(n), 90);
+                int k = 1;
+                Fit fit;
+                fit.add(T[0], u, -1e9, 1e9);
+                bool ok = true;
+                while (k < want)
+                {
+                    int f = idle;
+                    if (npc > 0)
+                    {
+                        f = std::min(f, npc);
+                    }
+                    if (pending > 0)
+                    {
+                        f = std::min(f, pending);
+                    }
+                    if (f == idle)
+                    {
+                        if (!fit.add(T[k] - f, u, -1e9, 1e9))
+                        {
+                            ok = false;
+                            break;
+                        }
+                        k++;
+                        idle = f + INTERVAL + 2 * range(O(++n), 90);
+                    }
+                    if (f == npc)
+                    {
+                        int a = range(O(++n), 3);
+                        if (a == 0)
+                        {
+                            int b = range(O(++n), 3);
+                            pending = f + (b == 0 ? 20 : 12);
+                            npc = -1;
+                        }
+                        else
+                        {
+                            npc = f + 124 + 2 * range(O(++n), 60);
+                        }
+                    }
+                    if (f == pending)
+                    {
+                        npc = f + 124 + 2 * range(O(++n), 60);
+                        pending = -1;
+                    }
+                    if (n > limit)
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok)
+                {
+                    FieldResult6 result { };
+                    result.seed = seed;
+                    result.draws = n1 - 1;
+                    result.look = static_cast<s16>(pend ? -e : e);
+                    result.timer = 0;
+                    result.a = result.b = FieldWanderer6 { 0, 0, false, 0 };
+                    result.delay = static_cast<float>(fit.middle(-1e9, 1e9));
+                    result.next = static_cast<u32>(std::lround(idle + result.delay));
+                    out.push_back(result);
                 }
             }
         }

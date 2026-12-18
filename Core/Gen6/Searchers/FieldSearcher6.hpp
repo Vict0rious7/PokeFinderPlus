@@ -37,7 +37,8 @@ enum class FieldSpot6 : u8
     Route8, ///< Route 8 tall grass: stretch, the grass's 16-frame timer, one person who looks around. After a battle (template B)
     Route8Read, ///< Same spot, after reading a Pokemon's summary from the X menu (stretch.c's template R: arm + 9, timer phase 23)
     Route8First, ///< Route 8, first tall grass from Ambrette: stretch and one person who looks around, no 16-frame timer. After a battle
-    Route8FirstRead ///< Same spot, after a summary read (arm + 9)
+    Route8FirstRead, ///< Same spot, after a summary read (arm + 9)
+    Route8FirstFree ///< Same spot after any moves: no template; frame 0 = the first stretch's draw, the person's phase free
 };
 
 /**
@@ -59,8 +60,10 @@ struct FieldWanderer6
 struct FieldResult6
 {
     u32 seed; ///< TinyMT seed (the clock at boot in ms since 2000, mod 2^32)
-    u32 draws; ///< Lab: draws before the look-around person's first draw. Route 8: index of the last draw before the arm
-    s16 look; ///< Lab: look-around person's start offset (frames). Route 8: its first event (frames after the map image)
+    u32 draws; ///< Lab: draws before the look-around person's first draw. Route 8: index of the last draw before the arm (after moves:
+               ///< before the first stretch)
+    s16 look; ///< Lab: look-around person's start offset (frames). Route 8: its first event (frames after the map image; after moves: after
+              ///< the first stretch's draw, negative = a pending turn that resumes then)
     u8 timer; ///< Route 8: first tick of the 16-frame timer (frames after the map image); 0 in the lab and where there is no timer
     FieldWanderer6 a; ///< Lab only
     FieldWanderer6 b; ///< Lab only
@@ -156,6 +159,7 @@ private:
     void searchSeed(u32 seed, std::vector<FieldResult6> &out) const;
     void searchLab(const u32 *outputs, u32 seed, std::vector<FieldResult6> &out) const;
     void searchRoute8(const u32 *outputs, u32 seed, std::vector<FieldResult6> &out) const;
+    void searchFree(const u32 *outputs, u32 seed, std::vector<FieldResult6> &out) const;
     bool visibleAgrees(u8 code, int from, int to) const;
 };
 

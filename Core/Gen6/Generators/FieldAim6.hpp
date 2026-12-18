@@ -52,6 +52,12 @@ public:
      */
     FieldSim6(std::shared_ptr<const std::vector<u32>> outputs, u32 draws, int timer, int npc, int arm = 5, u8 hordeRate = 5);
 
+    /**
+     * @brief The first grass after free moves, at frame 0 = a stretch's draw (index \p draws + 1): no timer, the person's next event at \p
+     * npc (negative: a pending turn resuming at -npc), encounter rate already at its top
+     */
+    static FieldSim6 afterMoves(std::shared_ptr<const std::vector<u32>> outputs, u32 draws, int npc, u8 hordeRate = 5);
+
     void turn(int press);
     void step(int press);
     void xmenu(int open, int close);
@@ -184,6 +190,7 @@ struct FieldAimInput6
     std::vector<FieldVariant6> variants; ///< Every timer variant the read left for this seed and draw count
     int arm = 5; ///< Frame of the idle arm after the first map image: 5 after a battle, 9 after a summary read
     bool timer = true; ///< The spot has the 16-frame timer (Route 8's ledge); false at the first grass from Ambrette
+    bool afterMoves = false; ///< First grass: the read came after free moves (the ramp done); model frame 0 = the first stretch's draw
     int lag = 8; ///< First grass: how late a press may land on the field, in frames (film read: ~8; stretch taps: their lag's spread)
     double image = 0; ///< Timer frame of the first map image (the tap the stretches count from)
     double delay = 5; ///< The read's delay: stretch seen minus its draw (frames)

@@ -75,10 +75,12 @@ FieldTiny6::FieldTiny6(QWidget *parent) : QWidget(parent), ui(new Ui::FieldTiny6
     ui->comboBoxAimSpot->addItem(tr("Route 8, Ledge"), true);
     ui->comboBoxAimAfter->addItem(tr("Battle"), FieldModel6::armFrame(FieldSpot6::Route8));
     ui->comboBoxAimAfter->addItem(tr("Read"), FieldModel6::armFrame(FieldSpot6::Route8Read));
+    ui->comboBoxAimAfter->addItem(tr("Moves"), 0); // first grass: the read came after free moves
 
     ui->comboBoxSpot->addItem(tr("Ambrette Lab"), static_cast<int>(FieldSpot6::AmbretteLab));
     ui->comboBoxSpot->addItem(tr("Route 8, First Grass"), static_cast<int>(FieldSpot6::Route8First));
     ui->comboBoxSpot->addItem(tr("Route 8, First Grass (After a Read)"), static_cast<int>(FieldSpot6::Route8FirstRead));
+    ui->comboBoxSpot->addItem(tr("Route 8, First Grass (After Moves)"), static_cast<int>(FieldSpot6::Route8FirstFree));
     ui->comboBoxSpot->addItem(tr("Route 8, Ledge"), static_cast<int>(FieldSpot6::Route8));
     ui->comboBoxSpot->addItem(tr("Route 8, Ledge (After a Read)"), static_cast<int>(FieldSpot6::Route8Read));
     ui->comboBoxSeedFrom->addItem(tr("3DS Clock"));
@@ -381,7 +383,7 @@ void FieldTiny6::useRead(const QModelIndex &index)
     {
         return;
     }
-    ui->comboBoxAimAfter->setCurrentIndex(FieldModel6::afterRead(spot()) ? 1 : 0);
+    ui->comboBoxAimAfter->setCurrentIndex(spot() == FieldSpot6::Route8FirstFree ? 2 : FieldModel6::afterRead(spot()) ? 1 : 0);
     ui->comboBoxAimSpot->setCurrentIndex(FieldModel6::hasTimer(spot()) ? 1 : 0);
     const FieldResult6 &read = model->getItem(index.row());
     ui->textBoxAimTiny->setText(QString::number(read.seed, 16).toUpper());
@@ -389,6 +391,10 @@ void FieldTiny6::useRead(const QModelIndex &index)
     ui->spinBoxAimTimer->setValue(read.timer);
     ui->spinBoxAimNpc->setValue(read.look);
     ui->doubleSpinBoxAimDelay->setValue(read.delay);
+    if (spot() == FieldSpot6::Route8FirstFree)
+    {
+        ui->spinBoxAimImage->setValue(0); // after moves the read's frames carry their own origin (the delay)
+    }
     ui->tabWidget->setCurrentWidget(ui->tabGenerator);
 }
 
@@ -412,6 +418,7 @@ void FieldTiny6::generate()
     input.draws = static_cast<u32>(ui->spinBoxAimDraws->value());
     input.arm = ui->comboBoxAimAfter->currentData().toInt();
     input.timer = ui->comboBoxAimSpot->currentData().toBool();
+    input.afterMoves = !input.timer && input.arm == 0;
     input.image = ui->spinBoxAimImage->value();
     input.delay = ui->doubleSpinBoxAimDelay->value();
     input.now = ui->spinBoxAimNow->value();

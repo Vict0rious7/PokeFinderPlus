@@ -7519,6 +7519,10 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Route 8, première herbe (après un résumé)</translation>
     </message>
     <message>
+        <source>Route 8, First Grass (After Moves)</source>
+        <translation>Route 8, première herbe (après des pas)</translation>
+    </message>
+    <message>
         <source>Route 8, Ledge</source>
         <translation>Route 8, corniche</translation>
     </message>
@@ -7641,6 +7645,10 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <source>Read</source>
         <translation>Résumé</translation>
+    </message>
+    <message>
+        <source>Moves</source>
+        <translation>Pas</translation>
     </message>
 </context>
 <context>
