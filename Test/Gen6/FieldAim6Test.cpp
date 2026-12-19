@@ -23,6 +23,7 @@
 
 #include "FieldAim6Test.hpp"
 #include <Core/Gen6/Generators/FieldAim6.hpp>
+#include <Core/Gen6/StretchTaps.hpp>
 #include <Core/RNG/TinyMT.hpp>
 #include <QTest>
 
@@ -69,6 +70,15 @@ namespace
             { 0xa2c68e45, 380, 9, 196, { 2197, 2278, 2339, 2405, 2471 }, 2556, 2644, 2716, { 645, 1523 }, { -1, 0, 0 }, 600 },
             { 0x973f7986, 516, 11, 251, { 2242, 2320, 2385, 2449, 2506 }, 2533, 2698, 2773, { 611, 1367, 2137 }, { -1, 0, 0 }, 733 } };
 
+    /// The same with fs2.Field(..., arm=9), the field after a summary read (random.Random(11), timer 23)
+    const Script AFTER_READ[]
+        = { { 0x73cf256d, 613, 23, 214, { 1225, 1313, 1381, 1448, 1536 }, 1799, 2487, 2561, { 703 }, { 2569, 0, 5 }, 783 },
+            { 0xcb008853, 230, 23, 119, { 1214, 1289, 1354, 1415, 1505 }, 1880, 1982, 2056, { 777 }, { 1423, 0, 2 }, 347 },
+            { 0x986e86cb, 445, 23, 210, { 1639, 1705, 1761, 1850, 1910 }, 1960, 2056, 2130, { 653, 1445 }, { 1917, 0, 11 }, 606 },
+            { 0x30b17d0b, 287, 23, 248, { 361, 446, 522, 606, 674 }, 959, 1258, 1332, { }, { -1, 0, 0 }, 387 },
+            { 0xa3ea284d, 341, 23, 222, { 309, 370, 455, 528, 610 }, 912, 1057, 1131, { }, { -1, 0, 0 }, 437 },
+            { 0xb53302fc, 300, 23, 175, { 1852, 1922, 2010, 2084, 2141 }, 2196, 2832, 2906, { 669, 1561 }, { -1, 0, 0 }, 501 } };
+
     std::shared_ptr<const std::vector<u32>> tiny(u32 seed, size_t count)
     {
         auto out = std::make_shared<std::vector<u32>>(count);
@@ -111,6 +121,38 @@ void FieldAim6Test::simulatorMatchesFs2()
         }
     }
     QVERIFY(encounters >= 5); // the scripts cover both cases
+}
+
+void FieldAim6Test::simulatorAfterRead()
+{
+    int encounters = 0;
+    for (const Script &s : AFTER_READ)
+    {
+        FieldSim6 field(tiny(s.seed, s.draws + 4000), s.draws, s.timer, s.npc, 9);
+        field.step(s.moves[0]);
+        for (size_t i = 1; i < s.moves.size(); i++)
+        {
+            field.turn(s.moves[i]);
+        }
+        field.xmenu(s.open, s.close);
+        field.turn(s.aim);
+        field.run(s.aim + 40);
+        QCOMPARE(field.stretches(), s.fires);
+        QCOMPARE(field.drawIndex(), s.finalDraw);
+        if (s.enc[0] < 0)
+        {
+            QVERIFY(!field.encounter().has_value());
+        }
+        else
+        {
+            QVERIFY(field.encounter().has_value());
+            QCOMPARE(field.encounter()->frame, s.enc[0]);
+            QCOMPARE(field.encounter()->horde, s.enc[1] != 0);
+            QCOMPARE(int(field.encounter()->slot), s.enc[2]);
+            encounters++;
+        }
+    }
+    QVERIFY(encounters >= 2);
 }
 
 void FieldAim6Test::slotWeights()
@@ -173,4 +215,239 @@ void FieldAim6Test::noPlanWithoutVariants()
     FieldAimInput6 input;
     input.targetSlots = { 7 };
     QVERIFY(!FieldAim6::plan(input).has_value());
+}
+
+void FieldAim6Test::firstGrassSimulator()
+{
+    // ~/xy-ws/r8a/fsA.py (matched the emulator draw for draw on 20 runs at the first grass) on the 2DS film's TinyMT seed, after P4's
+    // battle (draws 1800, person 121, arm 5): Right, Left, Right, Left, 3 bumps, Up held; final draw index or the encounter
+    struct Case
+    {
+        int base;
+        u32 draws;
+        int frame; // encounter, or -1
+        u8 slot;
+    };
+    const Case cases[]
+        = { { 7000, 1943, -1, 0 }, { 7333, 1939, 8041, 5 }, { 7777, 1951, 8499, 0 }, { 8501, 1966, -1, 0 }, { 9222, 1951, 9469, 0 } };
+    auto outputs = tiny(532933911, 6000);
+    for (const auto &c : cases)
+    {
+        FieldSim6 field(outputs, 1800, -1, 121, 5);
+        const int b = c.base;
+        field.held(b, 12);
+        field.held(b + 80, 40, 1);
+        field.held(b + 160, 19);
+        field.held(b + 240, 16, 1);
+        for (int j = 0; j < 3; j++)
+        {
+            field.bump(b + 400 + 25 * j, 5);
+        }
+        field.held(b + 700, 30);
+        field.run(b + 1000);
+        QCOMPARE(field.encounter().has_value(), c.frame >= 0);
+        if (c.frame < 0)
+        {
+            QCOMPARE(field.drawIndex(), c.draws);
+        }
+        if (c.frame >= 0)
+        {
+            QCOMPARE(field.encounter()->frame, c.frame);
+            QVERIFY(!field.encounter()->horde);
+            QCOMPARE(field.encounter()->slot, c.slot);
+        }
+    }
+}
+
+void FieldAim6Test::firstGrassPlan()
+{
+    // The film's wait after P4's battle (the read's six person variants), model frame 0 = timer frame 0
+    FieldAimInput6 input;
+    input.tinySeed = 532933911;
+    input.draws = 1800;
+    for (s16 npc : { 121, 123, 125, 127, 129, 131 })
+    {
+        input.variants.push_back({ 0, npc });
+    }
+    input.timer = false;
+    input.image = 0;
+    input.delay = 5;
+    input.now = 7000;
+    input.mtSeed = 0x12345678;
+    input.offset = 1500;
+    input.settings.tsv = 1234;
+    input.settings.pidRolls = 1;
+    input.targetSlots = { 7, 9 }; // Inkay
+    input.frames = 150000;
+
+    auto plan = FieldAim6::plan(input);
+    QVERIFY(plan.has_value());
+    QVERIFY(plan->slot == 7 || plan->slot == 9);
+    QVERIFY(FieldAim6::shinyAt(input.mtSeed, plan->advance, input.settings));
+    QCOMPARE(plan->steps.back().action, FieldAimStep6::Action::AimUp);
+    QCOMPARE(static_cast<s64>(std::lround(plan->steps.back().frame)) + input.offset, static_cast<s64>(plan->advance));
+
+    // Every person variant, presses up to 8 frames late, any hold and any bump timing in the window: mostly the wanted slot on the aim
+    int replays = 0;
+    int wanted = 0;
+    auto outputs = tiny(input.tinySeed, 40000);
+    for (const auto &v : input.variants)
+    {
+        for (int late : { 0, 4, 8 })
+        {
+            for (int hold : { 9, 19 })
+            {
+                FieldSim6 field(outputs, input.draws, -1, v.npc, 5);
+                int aim = 0;
+                for (const auto &step : plan->steps)
+                {
+                    const int f = static_cast<int>(std::lround(step.frame)) + late;
+                    switch (step.action)
+                    {
+                    case FieldAimStep6::Action::Right:
+                        field.held(f, hold);
+                        break;
+                    case FieldAimStep6::Action::Left:
+                        field.held(f, 40 - hold, 1);
+                        break;
+                    case FieldAimStep6::Action::Bumps:
+                    {
+                        const int until = static_cast<int>(std::lround(step.until)) + late;
+                        for (int j = 0; j < step.count; j++)
+                        {
+                            const int t = step.count == 1 ? f : f + (until - f) * j / (step.count - 1);
+                            field.bump(std::max(t, f + 24 * j), 4);
+                        }
+                        break;
+                    }
+                    default:
+                        aim = f;
+                        field.held(f, 30);
+                        break;
+                    }
+                }
+                field.run(aim + 40);
+                replays++;
+                wanted += field.encounter() && field.encounter()->frame >= aim && field.encounter()->frame <= aim + 9
+                    && (field.encounter()->slot == 7 || field.encounter()->slot == 9);
+            }
+        }
+    }
+    QVERIFY(plan->rate >= 0.5);
+    QVERIFY(wanted >= replays / 2);
+}
+
+void FieldAim6Test::firstGrassAfterMoves()
+{
+    // After free moves: the read's state (draws before the first stretch, the person's phase), bumps and the aim only. One person
+    // variant: several drift apart within a minute or two (a stretch meeting one of the person's moves), so a long wait needs more
+    // stretches
+    FieldAimInput6 input;
+    input.tinySeed = 532933911;
+    input.draws = 1808;
+    input.afterMoves = true;
+    input.timer = false;
+    input.variants.push_back({ 0, 34 });
+    input.image = 0;
+    input.delay = 5;
+    input.now = 900;
+    input.mtSeed = 0x12345678;
+    input.offset = 1500;
+    input.settings.tsv = 1234;
+    input.settings.pidRolls = 1;
+    input.targetSlots = { 7, 9 };
+    input.frames = 150000;
+
+    auto plan = FieldAim6::plan(input);
+    QVERIFY(plan.has_value());
+    QVERIFY(plan->slot == 7 || plan->slot == 9);
+    QVERIFY(FieldAim6::shinyAt(input.mtSeed, plan->advance, input.settings));
+    for (const auto &step : plan->steps)
+    {
+        QVERIFY(step.action == FieldAimStep6::Action::Bumps || step.action == FieldAimStep6::Action::AimUp);
+    }
+
+    auto outputs = tiny(input.tinySeed, 40000);
+    for (const auto &v : input.variants)
+    {
+        for (int late : { 0, 4, 8 })
+        {
+            for (int spread : { 0, 1 })
+            {
+                FieldSim6 field = FieldSim6::afterMoves(outputs, input.draws, v.npc);
+                int aim = 0;
+                for (const auto &step : plan->steps)
+                {
+                    const int f = static_cast<int>(std::lround(step.frame)) + late;
+                    if (step.action == FieldAimStep6::Action::Bumps)
+                    {
+                        const int until = static_cast<int>(std::lround(step.until)) + late;
+                        for (int j = 0; j < step.count; j++)
+                        {
+                            int t = spread == 0 ? f + 24 * j : until - 24 * (step.count - 1 - j);
+                            field.bump(t, 6);
+                        }
+                    }
+                    else
+                    {
+                        aim = f;
+                        field.held(f, 30);
+                    }
+                }
+                field.run(aim + 40);
+                QVERIFY(field.encounter().has_value());
+                QCOMPARE(field.encounter()->slot, plan->slot);
+            }
+        }
+    }
+}
+
+void FieldAim6Test::stretchTapsLines()
+{
+    auto taps = StretchTaps::parseTaps("taps start=19:14:25.921 now=8000.5 frames=704.9,1581.1");
+    QVERIFY(taps.has_value());
+    QCOMPARE(taps->start, std::string("19:14:25.921"));
+    QCOMPARE(taps->now, 8000.5);
+    QCOMPARE(taps->frames.size(), size_t(2));
+    QCOMPARE(taps->frames[1], 1581.1);
+    auto none = StretchTaps::parseTaps("taps start=- now=0.0 frames=");
+    QVERIFY(none.has_value() && none->start.empty() && none->frames.empty());
+    QVERIFY(!StretchTaps::parseTaps("OK").has_value());
+    QCOMPARE(StretchTaps::targetsLine({ 12349.4, 12441.6 }), std::string("targets frames=12349,12442"));
+}
+
+void FieldAim6Test::tapLagCalibration()
+{
+    // The after-moves plan of firstGrassAfterMoves with a tap lag of 15: the planned Pokemon fits lag 15 and a range around it;
+    // "no battle" doesn't fit 15
+    FieldAimInput6 input;
+    input.tinySeed = 532933911;
+    input.draws = 1808;
+    input.afterMoves = true;
+    input.timer = false;
+    input.variants.push_back({ 0, 34 });
+    input.image = 0;
+    input.delay = 20;
+    input.visibleLag = 15;
+    input.now = 900;
+    input.mtSeed = 0x12345678;
+    input.offset = 1500;
+    input.settings.tsv = 1234;
+    input.settings.pidRolls = 1;
+    input.targetSlots = { 7, 9 };
+    input.frames = 150000;
+    auto plan = FieldAim6::plan(input);
+    QVERIFY(plan.has_value());
+
+    FieldOutcome6 caught { FieldOutcome6::Kind::Single, { plan->slot } };
+    auto fits = FieldAim6::consistentLags(input, *plan, caught, 0, 60);
+    QVERIFY(std::find(fits.begin(), fits.end(), 15) != fits.end());
+    for (int lag = 15 - input.lag; lag <= 15 + input.lag; lag++)
+    {
+        QVERIFY(std::find(fits.begin(), fits.end(), lag) != fits.end()); // the plan holds for tap lags within its margin
+    }
+
+    FieldOutcome6 nothing { FieldOutcome6::Kind::NoBattle, { } };
+    auto none = FieldAim6::consistentLags(input, *plan, nothing, 0, 60);
+    QVERIFY(std::find(none.begin(), none.end(), 15) == none.end());
 }

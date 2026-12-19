@@ -44,23 +44,33 @@
            <widget class="QComboBox" name="comboBoxAimSpot"></widget>
           </item>
           <item row="1" column="0">
+           <widget class="QLabel" name="labelAimAfter">
+            <property name="text">
+             <string>After</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QComboBox" name="comboBoxAimAfter"></widget>
+          </item>
+          <item row="2" column="0">
            <widget class="QLabel" name="labelAimTiny">
             <property name="text">
              <string>TinyMT Seed</string>
             </property>
            </widget>
           </item>
-          <item row="1" column="1">
+          <item row="2" column="1">
            <widget class="TextBox" name="textBoxAimTiny"></widget>
           </item>
-          <item row="2" column="0">
+          <item row="3" column="0">
            <widget class="QLabel" name="labelAimDraws">
             <property name="text">
              <string>Draws</string>
             </property>
            </widget>
           </item>
-          <item row="2" column="1">
+          <item row="3" column="1">
            <widget class="QSpinBox" name="spinBoxAimDraws">
             <property name="minimum">
              <number>0</number>
@@ -73,14 +83,14 @@
             </property>
            </widget>
           </item>
-          <item row="3" column="0">
+          <item row="4" column="0">
            <widget class="QLabel" name="labelAimTimer">
             <property name="text">
              <string>Timer</string>
             </property>
            </widget>
           </item>
-          <item row="3" column="1">
+          <item row="4" column="1">
            <widget class="QSpinBox" name="spinBoxAimTimer">
             <property name="minimum">
              <number>0</number>
@@ -93,14 +103,14 @@
             </property>
            </widget>
           </item>
-          <item row="4" column="0">
+          <item row="5" column="0">
            <widget class="QLabel" name="labelAimNpc">
             <property name="text">
              <string>NPC</string>
             </property>
            </widget>
           </item>
-          <item row="4" column="1">
+          <item row="5" column="1">
            <widget class="QSpinBox" name="spinBoxAimNpc">
             <property name="minimum">
              <number>0</number>
@@ -113,14 +123,14 @@
             </property>
            </widget>
           </item>
-          <item row="5" column="0">
+          <item row="6" column="0">
            <widget class="QLabel" name="labelAimImage">
             <property name="text">
              <string>Map Image</string>
             </property>
            </widget>
           </item>
-          <item row="5" column="1">
+          <item row="6" column="1">
            <widget class="QSpinBox" name="spinBoxAimImage">
             <property name="minimum">
              <number>0</number>
@@ -133,14 +143,14 @@
             </property>
            </widget>
           </item>
-          <item row="6" column="0">
+          <item row="7" column="0">
            <widget class="QLabel" name="labelAimDelay">
             <property name="text">
              <string>Delay</string>
             </property>
            </widget>
           </item>
-          <item row="6" column="1">
+          <item row="7" column="1">
            <widget class="QDoubleSpinBox" name="doubleSpinBoxAimDelay">
             <property name="decimals">
              <number>1</number>
@@ -159,14 +169,14 @@
             </property>
            </widget>
           </item>
-          <item row="7" column="0">
+          <item row="8" column="0">
            <widget class="QLabel" name="labelAimNow">
             <property name="text">
              <string>Now</string>
             </property>
            </widget>
           </item>
-          <item row="7" column="1">
+          <item row="8" column="1">
            <widget class="QSpinBox" name="spinBoxAimNow">
             <property name="minimum">
              <number>0</number>
@@ -179,24 +189,24 @@
             </property>
            </widget>
           </item>
-          <item row="8" column="0">
+          <item row="9" column="0">
            <widget class="QLabel" name="labelAimSeed">
             <property name="text">
              <string>MT Seed</string>
             </property>
            </widget>
           </item>
-          <item row="8" column="1">
+          <item row="9" column="1">
            <widget class="TextBox" name="textBoxAimSeed"></widget>
           </item>
-          <item row="9" column="0">
+          <item row="10" column="0">
            <widget class="QLabel" name="labelAimOffset">
             <property name="text">
              <string>Offset</string>
             </property>
            </widget>
           </item>
-          <item row="9" column="1">
+          <item row="10" column="1">
            <widget class="QSpinBox" name="spinBoxAimOffset">
             <property name="minimum">
              <number>-2000000000</number>
@@ -209,20 +219,27 @@
             </property>
            </widget>
           </item>
-          <item row="10" column="0">
+          <item row="11" column="0">
            <widget class="QLabel" name="labelAimPokemon">
             <property name="text">
              <string>Pokémon</string>
             </property>
            </widget>
           </item>
-          <item row="10" column="1">
+          <item row="11" column="1">
            <widget class="QComboBox" name="comboBoxAimPokemon"></widget>
           </item>
-          <item row="11" column="0" colspan="2">
+          <item row="12" column="0">
            <widget class="QPushButton" name="pushButtonGenerate">
             <property name="text">
              <string>Generate</string>
+            </property>
+           </widget>
+          </item>
+          <item row="12" column="1">
+           <widget class="QPushButton" name="pushButtonAimSend">
+            <property name="text">
+             <string>Send</string>
             </property>
            </widget>
           </item>
@@ -255,7 +272,44 @@
             </property>
            </widget>
           </item>
-          <item row="1" column="0" colspan="2">
+          <item row="1" column="0">
+           <widget class="QLabel" name="labelAimTapLag">
+            <property name="text">
+             <string>Tap Lag</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QDoubleSpinBox" name="doubleSpinBoxAimTapLag">
+            <property name="decimals">
+             <number>1</number>
+            </property>
+            <property name="maximum">
+             <double>60.000000000000000</double>
+            </property>
+            <property name="value">
+             <double>18.000000000000000</double>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="labelAimCaught">
+            <property name="text">
+             <string>Caught</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QComboBox" name="comboBoxAimCaught"></widget>
+          </item>
+          <item row="3" column="0" colspan="2">
+           <widget class="QPushButton" name="pushButtonAimCalibrate">
+            <property name="text">
+             <string>Calibrate</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0" colspan="2">
            <spacer name="verticalSpacerAim">
             <property name="orientation">
              <enum>Qt::Vertical</enum>
@@ -420,7 +474,18 @@
            </widget>
           </item>
           <item row="8" column="1">
-           <widget class="QLineEdit" name="lineEditStretches"></widget>
+           <layout class="QHBoxLayout" name="horizontalLayoutStretches">
+            <item>
+             <widget class="QLineEdit" name="lineEditStretches"></widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="pushButtonTaps">
+              <property name="text">
+               <string>Get Taps</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
           <item row="9" column="0">
            <widget class="QPushButton" name="pushButtonSearch">

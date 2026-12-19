@@ -23,9 +23,11 @@
 #ifndef FIELDTINY6_HPP
 #define FIELDTINY6_HPP
 
+#include <Core/Gen6/Generators/FieldAim6.hpp>
 #include <Core/Gen6/Searchers/FieldSearcher6.hpp>
 #include <QWidget>
 #include <optional>
+#include <set>
 
 class FieldAimModel6;
 class FieldTableModel6;
@@ -78,6 +80,15 @@ private:
     FieldAimModel6 *aimModel;
     const Profile6 *currentProfile = nullptr;
     FieldSearcher6 *running = nullptr;
+    std::optional<FieldAimInput6> lastInput; ///< The last plan's inputs and plan, for Send and Calibrate
+    std::optional<FieldAimPlan6> lastPlan;
+    std::set<int> lagsKept; ///< Tap lags (frames) every calibrated aim of this session agrees with
+    int aimsCalibrated = 0;
+
+    /**
+     * @brief Sends one line to PokeTimerPlus and returns its reply (empty if it isn't open)
+     */
+    static QByteArray askTimer(const QByteArray &line);
 
     /**
      * @brief The read from the inputs; nullopt with a message if something is missing
@@ -94,6 +105,21 @@ private slots:
      * @brief Plans the aim from the Generator's inputs
      */
     void generate();
+
+    /**
+     * @brief Fills the stretches (and Start) from PokeTimerPlus's taps
+     */
+    void getTaps();
+
+    /**
+     * @brief Sends the plan's frames to PokeTimerPlus as targets
+     */
+    void sendPlan();
+
+    /**
+     * @brief Narrows the tap lag from what the aimed press gave
+     */
+    void calibrate();
 
     /**
      * @brief Fills the Generator from a read of the Searcher (Route 8 after a battle)

@@ -110,7 +110,7 @@ QVariant FieldAimModel6::data(const QModelIndex &index, int role) const
     if (role == Qt::DisplayRole)
     {
         const auto &step = model[index.row()];
-        bool aim = step.action == FieldAimStep6::Action::AimTurn;
+        bool aim = step.action == FieldAimStep6::Action::AimTurn || step.action == FieldAimStep6::Action::AimUp;
         switch (index.column())
         {
         case 0:
@@ -125,9 +125,21 @@ QVariant FieldAimModel6::data(const QModelIndex &index, int role) const
                 return QString("X");
             case FieldAimStep6::Action::AimTurn:
                 return tr("Aim");
+            case FieldAimStep6::Action::Right:
+                return tr("Right");
+            case FieldAimStep6::Action::Left:
+                return tr("Left");
+            case FieldAimStep6::Action::Bumps:
+                return tr("Bump ×%1").arg(step.count);
+            case FieldAimStep6::Action::AimUp:
+                return tr("Aim (Up)");
             }
             break;
         case 1:
+            if (step.action == FieldAimStep6::Action::Bumps)
+            {
+                return QString("%1–%2").arg(std::llround(step.frame)).arg(std::llround(step.until));
+            }
             return static_cast<qlonglong>(std::llround(step.frame));
         case 2:
             return aim ? QVariant(plan.advance) : QVariant("-");

@@ -34,6 +34,9 @@ private slots:
     void labFindsWanderers();
     void labRejectsWrongClock();
     void route8();
+    void route8AfterRead();
+    void route8FirstGrass();
+    void route8FirstGrassAfterMoves();
     void wanderersText();
     void invalid();
 };

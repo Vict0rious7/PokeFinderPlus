@@ -7376,6 +7376,22 @@ Profile is missing or has an incompatible SHA cache.</source>
         <source>Aim</source>
         <translation>Viser</translation>
     </message>
+    <message>
+        <source>Right</source>
+        <translation>Droite</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Gauche</translation>
+    </message>
+    <message>
+        <source>Bump ×%1</source>
+        <translation>Cogner ×%1</translation>
+    </message>
+    <message>
+        <source>Aim (Up)</source>
+        <translation>Viser (haut)</translation>
+    </message>
 </context>
 <context>
     <name>FieldTableModel6</name>
@@ -7495,12 +7511,24 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation>Labo de Roche-sur-Gliffe</translation>
     </message>
     <message>
-        <source>Route 8</source>
-        <translation>Route 8</translation>
+        <source>Route 8, First Grass</source>
+        <translation>Route 8, première herbe</translation>
     </message>
     <message>
-        <source>Route 8 (Continue)</source>
-        <translation>Route 8 (Continuer)</translation>
+        <source>Route 8, First Grass (After a Read)</source>
+        <translation>Route 8, première herbe (après un résumé)</translation>
+    </message>
+    <message>
+        <source>Route 8, First Grass (After Moves)</source>
+        <translation>Route 8, première herbe (après des pas)</translation>
+    </message>
+    <message>
+        <source>Route 8, Ledge</source>
+        <translation>Route 8, corniche</translation>
+    </message>
+    <message>
+        <source>Route 8, Ledge (After a Read)</source>
+        <translation>Route 8, corniche (après un résumé)</translation>
     </message>
     <message>
         <source>3DS Clock</source>
@@ -7605,6 +7633,86 @@ Profile is missing or has an incompatible SHA cache.</source>
     <message>
         <source>Please insert missing information</source>
         <translation>Veuillez compléter les informations manquantes</translation>
+    </message>
+    <message>
+        <source>After</source>
+        <translation>Après</translation>
+    </message>
+    <message>
+        <source>Battle</source>
+        <translation>Combat</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Résumé</translation>
+    </message>
+    <message>
+        <source>Moves</source>
+        <translation>Pas</translation>
+    </message>
+    <message>
+        <source>Get Taps</source>
+        <translation>Lire les appuis</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Envoyer</translation>
+    </message>
+    <message>
+        <source>Tap Lag</source>
+        <translation>Retard d&apos;appui</translation>
+    </message>
+    <message>
+        <source>Caught</source>
+        <translation>Capturé</translation>
+    </message>
+    <message>
+        <source>Calibrate</source>
+        <translation>Calibrer</translation>
+    </message>
+    <message>
+        <source>No Battle</source>
+        <translation>Pas de combat</translation>
+    </message>
+    <message>
+        <source>Horde</source>
+        <translation>Horde</translation>
+    </message>
+    <message>
+        <source>No Taps</source>
+        <translation>Aucun appui</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus isn&apos;t open.</source>
+        <translation>PokeTimerPlus n&apos;est pas ouvert.</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus has no taps.</source>
+        <translation>PokeTimerPlus n&apos;a aucun appui.</translation>
+    </message>
+    <message>
+        <source>Not Sent</source>
+        <translation>Non envoyé</translation>
+    </message>
+    <message>
+        <source>Start a continuous 3DS timer in PokeTimerPlus first.</source>
+        <translation>Lancez d&apos;abord un timer 3DS continu dans PokeTimerPlus.</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus refused the targets.</source>
+        <translation>PokeTimerPlus a refusé les cibles.</translation>
+    </message>
+    <message>
+        <source>No Tap Lag</source>
+        <translation>Aucun retard</translation>
+    </message>
+    <message>
+        <source>No tap lag explains every aim: start again from this one.</source>
+        <translation>Aucun retard n&apos;explique toutes les visées : on repart de celle-ci.</translation>
+    </message>
+    <message>
+        <source>%1 to %2 frames (%3 aims)</source>
+        <translation>%1 à %2 frames (%3 visées)</translation>
     </message>
 </context>
 <context>

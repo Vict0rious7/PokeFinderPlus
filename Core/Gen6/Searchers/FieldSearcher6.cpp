@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace
@@ -128,11 +129,25 @@ int FieldModel6::armFrame(FieldSpot6 spot)
     case FieldSpot6::AmbretteLab:
         return 7; // first lab image at Continue + 243, arm at + 250 (emulator, card speed 3.87; films 1-3 fit)
     case FieldSpot6::Route8:
+    case FieldSpot6::Route8First: // the first patch fits the same arms (R8L1 film, 2026-12-18)
         return 5;
-    case FieldSpot6::Route8Continue:
+    case FieldSpot6::Route8Read:
+    case FieldSpot6::Route8FirstRead:
         return 9;
+    case FieldSpot6::Route8FirstFree:
+        return 0;
     }
     return 0;
+}
+
+bool FieldModel6::hasTimer(FieldSpot6 spot)
+{
+    return spot == FieldSpot6::Route8 || spot == FieldSpot6::Route8Read;
+}
+
+bool FieldModel6::afterRead(FieldSpot6 spot)
+{
+    return spot == FieldSpot6::Route8Read || spot == FieldSpot6::Route8FirstRead;
 }
 
 std::pair<double, double> FieldModel6::filmDelay(FieldSpot6 spot)
@@ -301,12 +316,26 @@ void FieldSearcher6::searchSeed(u32 seed, std::vector<FieldResult6> &out) const
     {
         outputs.resize(needed);
     }
-    TinyMT tiny(seed);
-    for (size_t i = 0; i < needed; i++)
+    if (input.outputs)
     {
-        outputs[i] = tiny.next();
+        for (size_t i = 0; i < needed; i++)
+        {
+            outputs[i] = i < input.outputs->size() ? (*input.outputs)[i] : 0;
+        }
     }
-    if (input.spot == FieldSpot6::AmbretteLab)
+    else
+    {
+        TinyMT tiny(seed);
+        for (size_t i = 0; i < needed; i++)
+        {
+            outputs[i] = tiny.next();
+        }
+    }
+    if (input.spot == FieldSpot6::Route8FirstFree)
+    {
+        searchFree(outputs.data(), seed, out);
+    }
+    else if (input.spot == FieldSpot6::AmbretteLab)
     {
         searchLab(outputs.data(), seed, out);
     }
@@ -545,11 +574,105 @@ void FieldSearcher6::searchLab(const u32 *outputs, u32 seed, std::vector<FieldRe
     }
 }
 
+void FieldSearcher6::searchFree(const u32 *outputs, u32 seed, std::vector<FieldResult6> &out) const
+{
+    // 1-based outputs: O[i] = outputs[i - 1]. Frame 0 = the first stretch's draw (index n1); the person's next event e in 1..260, or a
+    // pending turn resuming at 1..20. Every later stretch must fit one common delay (the observed frame of frame 0).
+    auto O = [outputs](int i) { return outputs[i - 1]; };
+    const auto &T = input.stretches;
+    const int want = static_cast<int>(T.size());
+    const double u = input.tolerance;
+    const int limit = static_cast<int>(input.drawsMax) + OUTPUTS - 200;
+    for (u32 n1 = std::max<u32>(input.drawsMin, 2); n1 <= input.drawsMax; n1++)
+    {
+        // The first gap alone already fixes the first draw's value
+        if (720 + 2 * range(O(static_cast<int>(n1)), 90) < (T[1] - T[0]) - 2 * u - 1
+            || 720 + 2 * range(O(static_cast<int>(n1)), 90) > (T[1] - T[0]) + 2 * u + 1)
+        {
+            continue;
+        }
+        for (int pend = 0; pend <= 1; pend++)
+        {
+            for (int e = 1; e <= (pend ? 20 : 260); e++)
+            {
+                int npc = pend ? -1 : e;
+                int pending = pend ? e : -1;
+                int n = static_cast<int>(n1);
+                int idle = INTERVAL + 2 * range(O(n), 90);
+                int k = 1;
+                Fit fit;
+                fit.add(T[0], u, -1e9, 1e9);
+                bool ok = true;
+                while (k < want)
+                {
+                    int f = idle;
+                    if (npc > 0)
+                    {
+                        f = std::min(f, npc);
+                    }
+                    if (pending > 0)
+                    {
+                        f = std::min(f, pending);
+                    }
+                    if (f == idle)
+                    {
+                        if (!fit.add(T[k] - f, u, -1e9, 1e9))
+                        {
+                            ok = false;
+                            break;
+                        }
+                        k++;
+                        idle = f + INTERVAL + 2 * range(O(++n), 90);
+                    }
+                    if (f == npc)
+                    {
+                        int a = range(O(++n), 3);
+                        if (a == 0)
+                        {
+                            int b = range(O(++n), 3);
+                            pending = f + (b == 0 ? 20 : 12);
+                            npc = -1;
+                        }
+                        else
+                        {
+                            npc = f + 124 + 2 * range(O(++n), 60);
+                        }
+                    }
+                    if (f == pending)
+                    {
+                        npc = f + 124 + 2 * range(O(++n), 60);
+                        pending = -1;
+                    }
+                    if (n > limit)
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok)
+                {
+                    FieldResult6 result { };
+                    result.seed = seed;
+                    result.draws = n1 - 1;
+                    result.look = static_cast<s16>(pend ? -e : e);
+                    result.timer = 0;
+                    result.a = result.b = FieldWanderer6 { 0, 0, false, 0 };
+                    result.delay = static_cast<float>(fit.middle(-1e9, 1e9));
+                    result.next = static_cast<u32>(std::lround(idle + result.delay));
+                    out.push_back(result);
+                }
+            }
+        }
+    }
+}
+
 void FieldSearcher6::searchRoute8(const u32 *outputs, u32 seed, std::vector<FieldResult6> &out) const
 {
     // 1-based outputs as in stretch.c: O[i] = outputs[i - 1]
     auto O = [outputs](int i) { return outputs[i - 1]; };
-    const bool battle = input.spot == FieldSpot6::Route8;
+    const bool battle = !FieldModel6::afterRead(input.spot);
+    // Where there is no 16-frame timer, the person's first event comes from the draw just before the arm (the timer's draw sat in between)
+    const bool timer = FieldModel6::hasTimer(input.spot);
     const int arm = FieldModel6::armFrame(input.spot);
     const auto &T = input.stretches;
     const int want = static_cast<int>(T.size());
@@ -557,12 +680,16 @@ void FieldSearcher6::searchRoute8(const u32 *outputs, u32 seed, std::vector<Fiel
     const double dMin = input.delayMin;
     const double dMax = input.delayMax;
     const int limit = static_cast<int>(input.drawsMax) + OUTPUTS - 200;
+    const int phaseFirst = !timer ? 0 : battle ? 7 : 23;
+    const int phaseLast = !timer ? 0 : battle ? 21 : 23;
+    const int backFirst = !timer ? 0 : battle ? 2 : 1;
+    const int backLast = !timer ? 0 : 1;
 
     for (u32 n0 = input.drawsMin; n0 <= input.drawsMax; n0++)
     {
-        for (int phase = battle ? 7 : 23; phase <= (battle ? 21 : 23); phase += 2)
+        for (int phase = phaseFirst; phase <= phaseLast; phase += 2)
         {
-            for (int back = battle ? 2 : 1; back >= 1; back--)
+            for (int back = backFirst; back >= backLast; back--)
             {
                 if (static_cast<int>(n0) - back < 1)
                 {
@@ -575,7 +702,7 @@ void FieldSearcher6::searchRoute8(const u32 *outputs, u32 seed, std::vector<Fiel
                     const int npcStart = npc;
                     int pending = -1;
                     int n = static_cast<int>(n0);
-                    int tick = phase;
+                    int tick = timer ? phase : std::numeric_limits<int>::max();
                     int idle = arm + ROUTE8_FIRST + 2 * range(O(++n), 90);
                     int k = 0;
                     Fit fit;
@@ -637,7 +764,7 @@ void FieldSearcher6::searchRoute8(const u32 *outputs, u32 seed, std::vector<Fiel
                         result.seed = seed;
                         result.draws = n0;
                         result.look = static_cast<s16>(npcStart);
-                        result.timer = static_cast<u8>(phase);
+                        result.timer = static_cast<u8>(timer ? phase : 0);
                         result.a = result.b = FieldWanderer6 { 0, 0, false, 0 };
                         result.delay = static_cast<float>(fit.middle(dMin, dMax));
                         result.next = static_cast<u32>(std::lround(idle + result.delay));
