@@ -288,6 +288,8 @@ set(PROJECT_SOURCES
     Util/Researcher.hpp
     Util/Settings.cpp
     Util/Settings.hpp
+    Util/SendTargets.cpp # PokeFinderPlus
+    Util/SendTargets.hpp # PokeFinderPlus
     Util/ToolWindows.cpp # PokeFinderPlus
     Util/ToolWindows.hpp # PokeFinderPlus
 )

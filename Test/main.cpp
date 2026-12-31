@@ -92,6 +92,7 @@
 #include <Test/RNG/TinyMTTest.hpp>
 #include <Test/RNG/XoroshiroTest.hpp>
 #include <Test/RNG/XorshiftTest.hpp>
+#include <Test/Util/ClockTargetsTest.hpp> // PokeFinderPlus
 #include <Test/Util/DateTimeTest.hpp>
 #include <Test/Util/EncounterSlotTest.hpp>
 #include <Test/Util/IVCheckerTest.hpp>
@@ -211,6 +212,7 @@ int main()
     // Util Tests
     status += runTest<DateTest>(fails);
     status += runTest<DateTimeTest>(fails);
+    status += runTest<ClockTargetsTest>(fails); // PokeFinderPlus
     status += runTest<TimeTest>(fails);
     status += runTest<EncounterSlotTest>(fails);
     status += runTest<IVCheckerTest>(fails);

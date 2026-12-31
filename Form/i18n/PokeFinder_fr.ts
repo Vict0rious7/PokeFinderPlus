@@ -12356,4 +12356,35 @@ Profile is missing or has an incompatible SHA cache.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>SendTargets</name>
+    <message>
+        <source>Send Selected to PokeTimerPlus</source>
+        <translation>Envoyer la sélection à PokeTimerPlus</translation>
+    </message>
+    <message>
+        <source>Send All to PokeTimerPlus</source>
+        <translation>Tout envoyer à PokeTimerPlus</translation>
+    </message>
+    <message>
+        <source>Not Sent</source>
+        <translation>Non envoyé</translation>
+    </message>
+    <message>
+        <source>Too many results (%1 at most).</source>
+        <translation>Trop de résultats (%1 au maximum).</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus is running another timer.</source>
+        <translation>PokeTimerPlus fait tourner un autre minuteur.</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus isn&apos;t open.</source>
+        <translation>PokeTimerPlus n&apos;est pas ouvert.</translation>
+    </message>
+    <message>
+        <source>PokeTimerPlus refused the targets.</source>
+        <translation>PokeTimerPlus a refusé les cibles.</translation>
+    </message>
+</context>
 </TS>

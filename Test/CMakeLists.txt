@@ -162,6 +162,8 @@ qt_add_executable(PokeFinderTest
     RNG/XoroshiroTest.hpp
     RNG/XorshiftTest.cpp
     RNG/XorshiftTest.hpp
+    Util/ClockTargetsTest.cpp # PokeFinderPlus
+    Util/ClockTargetsTest.hpp # PokeFinderPlus
     Util/DateTimeTest.cpp
     Util/DateTimeTest.hpp
     Util/EncounterSlotTest.cpp

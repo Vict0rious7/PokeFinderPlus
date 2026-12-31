@@ -38,6 +38,7 @@
 #include <Form/Gen5/Profile/ProfileManager5.hpp>
 #include <Form/Gen5/Tools/AdjacentSeeds.hpp>
 #include <Form/Util/AdvanceFinder.hpp>
+#include <Form/Util/SendTargets.hpp> // PokeFinderPlus
 #include <Model/Gen5/WildModel5.hpp>
 #include <Model/SortFilterProxyModel.hpp>
 #include <QAction>
@@ -124,6 +125,13 @@ Wild5::Wild5(QWidget *parent) : QWidget(parent), ui(new Ui::Wild5), ivCache(null
 
     auto *adjacentSeeds = ui->tableViewSearcher->addAction(tr("Adjacent Seeds"));
     connect(adjacentSeeds, &QAction::triggered, this, &Wild5::openAdjacentSeeds);
+
+    // PokeFinderPlus: results sent to PokeTimerPlus, aimed at on the DS's clock
+    SendTargets::addActions(ui->tableViewSearcher, proxyModel, [this](int row) {
+        const auto &state = searcherModel->getItem(row);
+        return SendTargets::target(state.getDateTime(), state.getButtons(), state.getTimer0(), state.getState().getAdvances(),
+                                   state.getState().getIVAdvances(), Translator::getSpecie(state.getState().getSpecie(), state.getState().getForm()));
+    });
 
     connect(ui->profileDisplay, &ProfileDisplay5::profileChanged, this, &Wild5::profileChanged);
     connect(ui->profileDisplay, &ProfileDisplay5::profilesChanged, this, &Wild5::profilesChanged);
