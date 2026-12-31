@@ -111,6 +111,12 @@ void TableView::mouseDoubleClickEvent(QMouseEvent *event)
     if (event->type() == QMouseEvent::MouseButtonDblClick)
     {
         setSelectionToClipBoard();
+        // Windows that act on a double-click (Field TinyMT: use this read) still get the signal
+        QModelIndex index = indexAt(event->position().toPoint());
+        if (index.isValid())
+        {
+            emit doubleClicked(index);
+        }
     }
 }
 
