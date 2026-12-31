@@ -36,6 +36,7 @@
 #include <Form/Gen5/Profile/ProfileManager5.hpp>
 #include <Form/Gen5/Tools/AdjacentSeeds.hpp>
 #include <Form/Util/AdvanceFinder.hpp>
+#include <Form/Util/SendTargets.hpp> // PokeFinderPlus
 #include <Model/Gen5/StaticModel5.hpp>
 #include <Model/SortFilterProxyModel.hpp>
 #include <QAction>
@@ -95,6 +96,13 @@ Static5::Static5(QWidget *parent) : QWidget(parent), ui(new Ui::Static5), ivCach
 
     auto *adjacentSeeds = ui->tableViewSearcher->addAction(tr("Adjacent Seeds"));
     connect(adjacentSeeds, &QAction::triggered, this, &Static5::openAdjacentSeeds);
+
+    // PokeFinderPlus: results sent to PokeTimerPlus, aimed at on the DS's clock
+    SendTargets::addActions(ui->tableViewSearcher, proxyModel, [this](int row) {
+        const auto &state = searcherModel->getItem(row);
+        return SendTargets::target(state.getDateTime(), state.getButtons(), state.getTimer0(), state.getState().getAdvances(),
+                                   state.getState().getIVAdvances(), searchedPokemon);
+    });
 
     connect(ui->profileDisplay, &ProfileDisplay5::profileChanged, this, &Static5::profileChanged);
     connect(ui->profileDisplay, &ProfileDisplay5::profilesChanged, this, &Static5::profilesChanged);
@@ -361,6 +369,7 @@ void Static5::search()
     }
 
     searcherModel->clearModel();
+    searchedPokemon = ui->comboBoxSearcherPokemon->currentText().toStdString(); // PokeFinderPlus
 
     ui->pushButtonSearch->setEnabled(false);
     ui->pushButtonCancel->setEnabled(true);

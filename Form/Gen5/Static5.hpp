@@ -81,6 +81,7 @@ private:
     SortFilterProxyModel *proxyModel;
     StaticGeneratorModel5 *generatorModel;
     StaticSearcherModel5 *searcherModel;
+    std::string searchedPokemon; // PokeFinderPlus: the results' Pokemon, for PokeTimerPlus
 
     /**
      * @brief Determines if the IV seed cache can be used for fast IV search

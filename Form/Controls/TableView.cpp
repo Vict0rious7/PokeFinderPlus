@@ -79,8 +79,16 @@ void TableView::contextMenuEvent(QContextMenuEvent *event)
         QModelIndex index = indexAt(event->pos());
         if (index.isValid())
         {
-            selectRow(index.row());
-            setCurrentIndex(index);
+            // PokeFinderPlus: a right click inside a selection keeps it (Send Selected to PokeTimerPlus)
+            if (selectionModel()->isSelected(index))
+            {
+                selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+            }
+            else
+            {
+                selectRow(index.row());
+                setCurrentIndex(index);
+            }
         }
         QMenu::exec(actions(), event->globalPos(), nullptr, this);
     }

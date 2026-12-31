@@ -29,6 +29,9 @@ Licensed under GPL-3.0, like PokéFinder (see `LICENSE`). Modified files say so 
 **Gen 4** (guides: [Diamond, Pearl and Platinum](https://vict0rious7.github.io/pokeguideplus/dppt/), [HeartGold and SoulSilver](https://vict0rious7.github.io/pokeguideplus/hgss/))
 - **Seed to Time, "Today" checkbox (DPPt and HGSS).** Paste the seeds a searcher returned (one per line; whole copied rows work, the first value is used). Generate picks the seed you can still hit today without changing the console clock: earliest hour first, then the most tries left from the next minute, then the shortest delay. "Any / Even / Odd" restricts the delay parity. The table lists its remaining times; Calibrate works as usual. Uses the computer's clock. Unticked, Seed to Time is unchanged. Guide: [A seed you can hit today](https://vict0rious7.github.io/pokeguideplus/dppt/seed-today/).
 
+**Gen 5**
+- **Wild and Static searchers: Send Selected / Send All to PokeTimerPlus** (right-click on the results). PokeTimerPlus then aims at the next target it can reach on the DS's clock, with its buttons, advance and Timer0. Needs the PokeTimerPlus version released with it.
+
 **Gen 6 (X / Y / Omega Ruby / Alpha Sapphire), new, not yet confirmed on hardware**
 - **Static** generator, checked against 3DSRNGTool: the game's categories and Pokémon, Delay filled from the Pokémon, Synchronize, Time column (60 advances per second) and an optional Target with a Shift column for calibrating after a miss.
 - **Seed Finder (IVs)**: initial seed from the IVs of two Pokémon (full search, port of poke6-seed-finder by ukikagi) or from one Pokémon after a known base seed (quick search, as in Lincoln-LM's Gen 6 GPU Tools), with XY / ORAS frame presets from retailrng's guides. An IV Calculator button fills the IVs.

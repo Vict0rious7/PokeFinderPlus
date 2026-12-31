@@ -375,6 +375,7 @@ add_library(PokeFinderCore STATIC
     RNG/Xorshift.hpp
     Util/DateTime.cpp
     Util/DateTime.hpp
+    Util/ClockTargets.hpp # PokeFinderPlus
     Util/AdvanceSearcher.cpp
     Util/AdvanceSearcher.hpp
     Util/EncounterSlot.cpp
